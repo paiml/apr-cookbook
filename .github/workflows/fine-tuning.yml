@@ -50,6 +50,6 @@ jobs:
       - name: Verify contracts are valid YAML
         run: |
           for f in contracts/finetune-*.yaml; do
-            "$RUNNER_TEMP/bin/yq" e '.' "$f" >/dev/null || { echo "Invalid YAML: $f"; exit 1; }
+            if ! yq e '.' "$f" >/dev/null; then echo "Invalid YAML: $f"; exit 1; fi
           done
           echo "All $(ls contracts/finetune-*.yaml | wc -l) contracts parse cleanly"
