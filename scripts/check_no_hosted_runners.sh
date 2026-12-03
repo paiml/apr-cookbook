@@ -197,7 +197,7 @@ check() {
         echo "ENV: baseline $BASELINE exists but is unreadable" >&2
         return 2
     fi
-    base=$(grep -v -E "^ *#" "$BASELINE" 2> /dev/null | grep -v -E "^ *$" | sort) || base=""
+    base=$(grep -v -E '^[[:space:]]*(#|$)' "$BASELINE" 2> /dev/null | sort) || base=""
     while IFS= read -r line; do
         [ -n "$line" ] || continue
         in_list "$line" "$base" || new="$new        $line"$'\n'
@@ -249,6 +249,9 @@ self_test() {
     row "MUST-RED: a baseline row for a job no longer hosted -> FAIL (ratchet)" 1 "$wf" "$base"
     : > "$base"
     row "no hosted jobs and an empty baseline -> PASS (the goal)" 0 "$wf" "$base"
+    printf '\t# tab-indented comment\n\t\n' > "$base"
+    row "tab-indented comment and blank baseline lines are not rows -> PASS" 0 "$wf" "$base"
+    : > "$base"
     printf 'jobs:\n  m:\n    runs-on: macos-14\n' > "$wf/y.yml"
     row "MUST-RED: macos-14 counts as hosted too" 1 "$wf" "$base"
     : > "$wf/y.yml"
