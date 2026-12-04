@@ -184,6 +184,7 @@ jobs:
       - name: No hosted runners (ratchet, #441)
         run: |
           bash scripts/check_no_hosted_runners.sh --self-test
+          bash scripts/test_check_no_hosted_runners.sh
           bash scripts/check_no_hosted_runners.sh
       - name: Aggregate upstream gate outcomes
         run: |

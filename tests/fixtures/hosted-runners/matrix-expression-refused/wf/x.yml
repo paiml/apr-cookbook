@@ -1,0 +1,6 @@
+jobs:
+  a:
+    strategy:
+      matrix:
+        os: ["${{ inputs.r }}"]
+    runs-on: ${{ matrix.os }}

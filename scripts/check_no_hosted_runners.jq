@@ -9,15 +9,17 @@ def ambiguous: test("^(y|yes|n|no|on|off|true|false|null|~|\\.nan|[-+]?\\.inf|[-
 # One runs-on label -> {u: unverifiable, items: the labels it can take}.
 # Main coerces falsy values (null, false, [], "", 0) to {} (Python `or {}`): match it.
 def orempty: if . == null or . == false or . == [] or . == "" or . == 0 then {} else . end;
+def leafok: type == "string" and (contains("${{") | not) and (ambiguous | not);
 def expand($mx):
-  if type != "string" or (contains("${{") | not) then {u: false, items: [.]}
+  if type != "string" then {u: true, items: []}
+  elif (contains("${{") | not) then {u: false, items: [.]}
   elif test(exprre) then
     (capture(exprre).k) as $k
     | ($mx[$k]) as $v
     | if ($mx | has("include")) then {u: true, items: []}
       elif ($v | type) == "array"
          and ($v | all(type == "string" or type == "array"))
-         and ([$v[] | select(type == "string") | select(ambiguous)] | length == 0)
+         and ([$v[] | if type == "array" then .[] else . end] | all(leafok))
       then {u: false, items: [$v[] | if type == "array" then .[] else . end]}
       else {u: true, items: []} end
   else {u: true, items: []} end;
@@ -42,5 +44,5 @@ def expand($mx):
    elif ($ro | type) == "string" then {ok: true, labels: [$ro]}
    else {ok: true, labels: []} end) as $s
 | ([$s.labels[] | expand($mx)]) as $ex
-| if ($s.ok | not) or any($ex[]; .u) or any($ex[].items[]; type == "string" and test(hostedre))
+| if ($s.ok | not) or any($ex[]; .u) or any($ex[].items[]; type == "string" and test(hostedre; "i"))
   then "\($file) \($e.key)" else empty end
