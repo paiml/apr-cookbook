@@ -1,0 +1,2 @@
+id: unknown-verb-no-flags
+argv: ["apr", "nonexistent-verb", "model.apr"]
