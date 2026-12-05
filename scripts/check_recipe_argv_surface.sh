@@ -781,8 +781,9 @@ check_document() {
       cpfx=""
       [[ $line =~ ^[\ ]*(-[\ ]+)* ]] && cpfx=${BASH_REMATCH[0]}
       cline=${line%"${line##*[![:space:]]}"}
+      local cplen=${#cpfx}
       has_key=0
-      [[ ${line:${#cpfx}} =~ (:[[:space:]]|:$|${QS}[[:space:]]*:) ]] && has_key=1
+      [[ ${line:cplen} =~ (:[[:space:]]|:$|${QS}[[:space:]]*:) ]] && has_key=1
       is_dash=0
       [[ $line =~ ^[[:space:]]*-([[:space:]]|$) ]] && is_dash=1
       if [ "$cont_thr" -ge 0 ] && [ "${#pre}" -gt "$cont_thr" ]; then
@@ -878,7 +879,14 @@ for f in "${files[@]}"; do
   fi
   verb=${ITEMS[1]}
 
-  helptext=$("$apr" "$verb" --help 2>/dev/null || true)
+  help_rc=0
+  helptext=$("$apr" "$verb" --help 2>/dev/null) || help_rc=$?
+  if [ "$help_rc" -ne 0 ] || [ -z "$helptext" ]; then
+    n=$((n + 1))
+    bad=$((bad + 1))
+    printf 'FAIL %s: `apr %s --help` failed (exit %d)\n' "$RID" "$verb" "$help_rc"
+    continue
+  fi
   listed_set=()
   while IFS= read -r flag; do
     if [ -n "$flag" ]; then

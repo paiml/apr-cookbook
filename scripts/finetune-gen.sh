@@ -24,14 +24,25 @@ TARGET="all"
 shift || true
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --target) TARGET="$2"; shift 2 ;;
-        *) shift ;;
+        --target)
+            if [[ $# -lt 2 ]]; then
+                echo "ERROR: --target requires a value" >&2
+                exit 2
+            fi
+            TARGET="$2"
+            shift 2
+            ;;
+        *)
+            echo "ERROR: unknown argument: $1" >&2
+            echo "usage: $0 {--check|--update|--diff|--self-test} [--target {contracts,fixtures,coverage-matrix,summary,all}]" >&2
+            exit 2
+            ;;
     esac
 done
 
 if [[ -z "$MODE" ]]; then
-    echo "usage: $0 {--check|--update|--diff} [--target {contracts,fixtures,coverage-matrix,summary,all}]" >&2
-    exit 1
+    echo "usage: $0 {--check|--update|--diff|--self-test} [--target {contracts,fixtures,coverage-matrix,summary,all}]" >&2
+    exit 2
 fi
 
 DRIFT=()
@@ -294,6 +305,29 @@ regen_coverage_matrix() {
     fi
 }
 
+# ---------- Manifest integrity & anti-vacuity ----------
+check_manifest_nonempty_and_fields() {
+    if [[ ! -f "$MANIFEST" ]]; then
+        echo "REFUSED: manifest missing at $MANIFEST" >&2
+        exit 2
+    fi
+    local raw_total
+    raw_total=$(yq '.recipes | length' "$MANIFEST")
+    if [[ -z "$raw_total" || "$raw_total" -eq 0 ]]; then
+        echo "REFUSED: $MANIFEST has 0 recipes — empty manifest is broken wiring, not in sync" >&2
+        exit 2
+    fi
+    local bad_line
+    while IFS= read -r bad_line; do
+        [[ -n "$bad_line" ]] || continue
+        DRIFT+=("manifest.yaml recipe has unrecognized status: $bad_line (expected certified|planned)")
+    done < <(yq -r '.recipes[] | select(.status != "certified" and .status != "planned") | (.id // "<unnamed>") + " (status=" + ((.status // "<none>") | tostring) + ")"' "$MANIFEST")
+    while IFS= read -r bad_line; do
+        [[ -n "$bad_line" ]] || continue
+        DRIFT+=("manifest.yaml recipe has invalid tier: $bad_line (expected 1|2|3|4)")
+    done < <(yq -r '.recipes[] | select(.tier != 1 and .tier != 2 and .tier != 3 and .tier != 4) | (.id // "<unnamed>") + " (tier=" + ((.tier // "<none>") | tostring) + ")"' "$MANIFEST")
+}
+
 # ---------- Summary block regenerator (in manifest.yaml itself) ----------
 regen_summary() {
     local action="$1"
@@ -309,11 +343,17 @@ regen_summary() {
     if [[ "$action" == "update" ]]; then
         yq -i ".summary.total = $total | .summary.certified = $certified | .summary.planned = $planned | .summary.tier_1 = $t1 | .summary.tier_2 = $t2 | .summary.tier_3 = $t3 | .summary.tier_4 = $t4" "$MANIFEST"
     else
-        local mc; mc=$(yq -r '.summary.certified' "$MANIFEST")
-        local mp; mp=$(yq -r '.summary.planned' "$MANIFEST")
-        local mt; mt=$(yq -r '.summary.total' "$MANIFEST")
-        if [[ "$mt" != "$total" || "$mc" != "$certified" || "$mp" != "$planned" ]]; then
-            DRIFT+=("manifest.yaml summary block stale (expected total=$total certified=$certified planned=$planned, got total=$mt certified=$mc planned=$mp)")
+        local mc mp mt mt1 mt2 mt3 mt4
+        mc=$(yq -r '.summary.certified' "$MANIFEST")
+        mp=$(yq -r '.summary.planned' "$MANIFEST")
+        mt=$(yq -r '.summary.total' "$MANIFEST")
+        mt1=$(yq -r '.summary.tier_1' "$MANIFEST")
+        mt2=$(yq -r '.summary.tier_2' "$MANIFEST")
+        mt3=$(yq -r '.summary.tier_3' "$MANIFEST")
+        mt4=$(yq -r '.summary.tier_4' "$MANIFEST")
+        if [[ "$mt" != "$total" || "$mc" != "$certified" || "$mp" != "$planned" || \
+              "$mt1" != "$t1" || "$mt2" != "$t2" || "$mt3" != "$t3" || "$mt4" != "$t4" ]]; then
+            DRIFT+=("manifest.yaml summary block stale (expected total=$total certified=$certified planned=$planned tiers=$t1/$t2/$t3/$t4, got total=$mt certified=$mc planned=$mp tiers=$mt1/$mt2/$mt3/$mt4)")
         fi
     fi
 }
@@ -324,6 +364,7 @@ process_target() {
     case "$target" in
         contracts)
             while IFS= read -r id; do
+                [[ -n "$id" ]] || continue
                 local contract_path="contracts/finetune-${id//_/-}-v1.yaml"
                 local target="$ROOT/$contract_path"
                 if [[ -e "$target" ]]; then
@@ -338,6 +379,7 @@ process_target() {
             ;;
         fixtures)
             while IFS= read -r id; do
+                [[ -n "$id" ]] || continue
                 local fixture_dir="$FIXTURES_DIR/$id"
                 if [[ -d "$fixture_dir" ]]; then
                     continue
@@ -359,18 +401,108 @@ process_target() {
             ;;
         *)
             echo "ERROR: unknown target: $target" >&2
-            exit 1
+            exit 2
             ;;
     esac
 }
 
+self_test() {
+    local tmp_base t bad=0 rc
+    tmp_base="${TMPDIR:-/tmp}"
+    tmp_base="${tmp_base%/}"
+    [ -n "$tmp_base" ] || tmp_base=/tmp
+    t="$(mktemp -d "${tmp_base}/finetune-st.XXXXXX")"
+    case "$t" in
+        "${tmp_base}"/finetune-st.*) ;;
+        *) echo "REFUSED: unexpected mktemp path: $t" >&2; return 2 ;;
+    esac
+    row() {
+        if [[ "$2" -eq "$3" ]]; then
+            echo "ok    $1"
+        else
+            echo "FAIL  $1 (got rc $3, want $2)" >&2
+            bad=$((bad + 1))
+        fi
+    }
+    mk_fixture() {
+        local d="$1"
+        if [[ -n "$d" && "$d" != "/" && -d "$d" ]]; then
+            case "$d" in "${tmp_base}"/finetune-st.*) rm -rf -- "$d" ;; *) return 2 ;; esac
+        fi
+        mkdir -p "$d/scripts" "$d/docs/specifications/fine-tuning-cookbook" "$d/contracts" "$d/tests/fixtures/finetune/t1_demo"
+        cp "${BASH_SOURCE[0]}" "$d/scripts/finetune-gen.sh"
+        cat > "$d/docs/specifications/fine-tuning-cookbook/manifest.yaml" <<'YAML'
+version: "1.0.0"
+summary: { total: 1, certified: 0, planned: 1, tier_1: 1, tier_2: 0, tier_3: 0, tier_4: 0 }
+recipes:
+  - id: t1_demo
+    tier: 1
+    technique: sft
+    base_family: llama
+    status: planned
+    falsifier: "loss decreases"
+YAML
+        printf '**Totals:** 0 certified · 1 planned · **1 total** across 4 tiers\n' \
+            > "$d/docs/specifications/fine-tuning-cookbook/coverage-matrix.md"
+        printf 'metadata: {}\n' > "$d/contracts/finetune-t1-demo-v1.yaml"
+    }
+    mk_fixture "$t/f"
+    rc=0; bash "$t/f/scripts/finetune-gen.sh" --check >/dev/null 2>&1 || rc=$?
+    row "clean fixture passes" 0 "$rc"
+
+    sed -i 's/tier_1: 1/tier_1: 99/' "$t/f/docs/specifications/fine-tuning-cookbook/manifest.yaml"
+    rc=0; bash "$t/f/scripts/finetune-gen.sh" --check >/dev/null 2>&1 || rc=$?
+    row "MUST-RED: stale summary.tier_1" 1 "$rc"
+
+    mk_fixture "$t/f"
+    sed -i 's/status: planned/status: bogus/; s/planned: 1/planned: 0/' "$t/f/docs/specifications/fine-tuning-cookbook/manifest.yaml"
+    printf '**Totals:** 0 certified · 0 planned · **1 total** across 4 tiers\n' \
+        > "$t/f/docs/specifications/fine-tuning-cookbook/coverage-matrix.md"
+    rc=0; bash "$t/f/scripts/finetune-gen.sh" --check >/dev/null 2>&1 || rc=$?
+    row "MUST-RED: unrecognized status" 1 "$rc"
+
+    mk_fixture "$t/f"
+    sed -i 's/tier: 1/tier: 9/; s/tier_1: 1/tier_1: 0/' "$t/f/docs/specifications/fine-tuning-cookbook/manifest.yaml"
+    rc=0; bash "$t/f/scripts/finetune-gen.sh" --check >/dev/null 2>&1 || rc=$?
+    row "MUST-RED: invalid tier" 1 "$rc"
+
+    mk_fixture "$t/f"
+    printf 'version: "1.0.0"\nsummary: { total: 0, certified: 0, planned: 0, tier_1: 0, tier_2: 0, tier_3: 0, tier_4: 0 }\nrecipes: []\n' \
+        > "$t/f/docs/specifications/fine-tuning-cookbook/manifest.yaml"
+    rc=0; bash "$t/f/scripts/finetune-gen.sh" --check >/dev/null 2>&1 || rc=$?
+    row "MUST-REFUSE: zero recipes (anti-vacuity)" 2 "$rc"
+
+    mk_fixture "$t/f"
+    rc=0; bash "$t/f/scripts/finetune-gen.sh" --check --unknown >/dev/null 2>&1 || rc=$?
+    row "MUST-REFUSE: unknown CLI flag" 2 "$rc"
+
+    if [[ -n "$t" && "$t" != "/" && -d "$t" ]]; then
+        case "$t" in "${tmp_base}"/finetune-st.*) rm -rf -- "$t" ;; *) ;; esac
+    fi
+    echo "finetune-gen self-test: $([ "$bad" -eq 0 ] && echo PASS || echo FAIL) ($bad failed)"
+    [ "$bad" -eq 0 ]
+}
+
 case "$MODE" in
-    --check) process_target "$TARGET" check ;;
-    --update) process_target "$TARGET" update ;;
-    --diff)  process_target "$TARGET" check ;;
+    --check)
+        check_manifest_nonempty_and_fields
+        process_target "$TARGET" check
+        ;;
+    --update)
+        check_manifest_nonempty_and_fields
+        process_target "$TARGET" update
+        ;;
+    --diff)
+        check_manifest_nonempty_and_fields
+        process_target "$TARGET" check
+        ;;
+    --self-test)
+        self_test
+        exit $?
+        ;;
     *)
         echo "ERROR: unknown mode: $MODE" >&2
-        exit 1
+        exit 2
         ;;
 esac
 

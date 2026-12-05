@@ -21,14 +21,25 @@ TARGET="all"
 shift || true
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --target) TARGET="$2"; shift 2 ;;
-        *) shift ;;
+        --target)
+            if [[ $# -lt 2 ]]; then
+                echo "ERROR: --target requires a value" >&2
+                exit 2
+            fi
+            TARGET="$2"
+            shift 2
+            ;;
+        *)
+            echo "ERROR: unknown argument: $1" >&2
+            echo "usage: $0 {--check|--update|--diff|--self-test} [--target {recipes,contracts,cargo,coverage-matrix,summary,all}]" >&2
+            exit 2
+            ;;
     esac
 done
 
 if [[ -z "$MODE" ]]; then
-    echo "usage: $0 {--check|--update|--diff} [--target {recipes,contracts,cargo,coverage-matrix,summary,all}]" >&2
-    exit 1
+    echo "usage: $0 {--check|--update|--diff|--self-test} [--target {recipes,contracts,cargo,coverage-matrix,summary,all}]" >&2
+    exit 2
 fi
 
 # Output buffers — for --diff and --check we collect findings, for --update we apply them.
@@ -326,15 +337,25 @@ EOF
 # ---------- Cargo.toml block writer ----------
 ensure_cargo_block() {
     local action="$1"  # check | update
-    local in_progress=()
-    while IFS= read -r f; do
-        in_progress+=("$f")
-    done < <(families_with_status in-progress)
+    local statuses=()
+    if [[ "$action" == "update" ]]; then
+        statuses=(in-progress)
+    else
+        statuses=(in-progress certified)
+    fi
+    local candidates=()
+    local st f
+    for st in "${statuses[@]}"; do
+        while IFS= read -r f; do
+            [[ -n "$f" ]] || continue
+            candidates+=("$f")
+        done < <(families_with_status "$st")
+    done
 
     # Speech families are tracked but their recipes live in examples/speech/, not examples/inference/.
     # Filter to families whose recipe_path is in examples/inference/.
     local need_blocks=()
-    for f in "${in_progress[@]}"; do
+    for f in "${candidates[@]}"; do
         local rp; rp="$(field_for "$f" recipe_path)"
         if [[ "$rp" == examples/inference/* ]]; then
             need_blocks+=("$f")
@@ -363,23 +384,42 @@ ensure_cargo_block() {
             done
         } >> "$CARGO_TOML"
     else
-        # check mode: confirm each block is present.
+        # check mode: confirm each active (uncommented) block is present.
         for f in "${need_blocks[@]}"; do
-            if ! grep -q "name = \"inference_${f}_smoke\"" "$CARGO_TOML"; then
+            if ! grep -qE "^[[:space:]]*name[[:space:]]*=[[:space:]]*\"inference_${f}_smoke\"[[:space:]]*$" "$CARGO_TOML"; then
                 DRIFT+=("Cargo.toml missing [[example]] block for inference_${f}_smoke")
             fi
         done
     fi
 }
 
+# ---------- Manifest integrity & anti-vacuity ----------
+check_manifest_nonempty_and_statuses() {
+    if [[ ! -f "$MANIFEST" ]]; then
+        echo "REFUSED: manifest missing at $MANIFEST" >&2
+        exit 2
+    fi
+    local raw_total
+    raw_total=$(yq '.families | length' "$MANIFEST")
+    if [[ -z "$raw_total" || "$raw_total" -eq 0 ]]; then
+        echo "REFUSED: $MANIFEST has 0 families — empty manifest is broken wiring, not in sync" >&2
+        exit 2
+    fi
+    local bad_line
+    while IFS= read -r bad_line; do
+        [[ -n "$bad_line" ]] || continue
+        DRIFT+=("manifest.yaml family has unrecognized status: $bad_line (expected certified|in-progress|blocked)")
+    done < <(yq -r '.families[] | select(.status != "certified" and .status != "in-progress" and .status != "blocked") | (.name // "<unnamed>") + " (status=" + ((.status // "<none>") | tostring) + ")"' "$MANIFEST")
+}
+
 # ---------- Coverage matrix regenerator ----------
 regen_coverage_matrix() {
     local action="$1"
     local certified_count in_progress_count blocked_count total
-    certified_count=$(yq -r '.families[] | select(.status == "certified") | .name' "$MANIFEST" | wc -l)
-    in_progress_count=$(yq -r '.families[] | select(.status == "in-progress") | .name' "$MANIFEST" | wc -l)
-    blocked_count=$(yq -r '.families[] | select(.status == "blocked") | .name' "$MANIFEST" | wc -l)
-    total=$((certified_count + in_progress_count + blocked_count))
+    certified_count=$(yq -r '[.families[] | select(.status == "certified")] | length' "$MANIFEST")
+    in_progress_count=$(yq -r '[.families[] | select(.status == "in-progress")] | length' "$MANIFEST")
+    blocked_count=$(yq -r '[.families[] | select(.status == "blocked")] | length' "$MANIFEST")
+    total=$(yq '.families | length' "$MANIFEST")
 
     # The current coverage-matrix.md is hand-maintained as a starter; CI only
     # checks the summary line. A future expansion of this function can fully
@@ -399,10 +439,10 @@ regen_coverage_matrix() {
 regen_summary() {
     local action="$1"
     local certified in_progress blocked total
-    certified=$(yq -r '.families[] | select(.status == "certified") | .name' "$MANIFEST" | wc -l)
-    in_progress=$(yq -r '.families[] | select(.status == "in-progress") | .name' "$MANIFEST" | wc -l)
-    blocked=$(yq -r '.families[] | select(.status == "blocked") | .name' "$MANIFEST" | wc -l)
-    total=$((certified + in_progress + blocked))
+    certified=$(yq -r '[.families[] | select(.status == "certified")] | length' "$MANIFEST")
+    in_progress=$(yq -r '[.families[] | select(.status == "in-progress")] | length' "$MANIFEST")
+    blocked=$(yq -r '[.families[] | select(.status == "blocked")] | length' "$MANIFEST")
+    total=$(yq '.families | length' "$MANIFEST")
 
     if [[ "$action" == "update" ]]; then
         yq -i ".summary.certified = $certified | .summary.in_progress = $in_progress | .summary.blocked = $blocked | .summary.total = $total" "$MANIFEST"
@@ -421,26 +461,40 @@ regen_summary() {
 # ---------- Driver ----------
 do_recipes() {
     local action="$1"
-    while IFS= read -r f; do
-        local rp; rp="$(field_for "$f" recipe_path)"
-        if [[ -z "$rp" || "$rp" != examples/inference/* ]]; then
-            continue
-        fi
-        if [[ ! -e "$ROOT/$rp" ]]; then
-            if [[ "$action" == "update" ]]; then
-                emit_recipe_stub "$f" "$rp"
-                echo "  + $rp"
-            else
-                DRIFT+=("missing recipe: $rp (family $f)")
+    local statuses=()
+    if [[ "$action" == "update" ]]; then
+        statuses=(in-progress)
+    else
+        statuses=(in-progress certified)
+    fi
+    local st f
+    for st in "${statuses[@]}"; do
+        while IFS= read -r f; do
+            [[ -n "$f" ]] || continue
+            local rp; rp="$(field_for "$f" recipe_path)"
+            if [[ -z "$rp" || "$rp" == "null" ]]; then
+                continue
             fi
-        fi
-    done < <(families_with_status in-progress)
+            if [[ "$action" == "update" && "$rp" != examples/inference/* ]]; then
+                continue
+            fi
+            if [[ ! -e "$ROOT/$rp" ]]; then
+                if [[ "$action" == "update" ]]; then
+                    emit_recipe_stub "$f" "$rp"
+                    echo "  + $rp"
+                else
+                    DRIFT+=("missing recipe: $rp (family $f, status=$st)")
+                fi
+            fi
+        done < <(families_with_status "$st")
+    done
 }
 
 do_contracts() {
     local action="$1"
     for status in in-progress certified; do
         while IFS= read -r f; do
+            [[ -n "$f" ]] || continue
             local cp; cp="$(field_for "$f" provable_contract)"
             if [[ -z "$cp" || "$cp" == "null" ]]; then continue; fi
             if [[ ! -e "$ROOT/$cp" ]]; then
@@ -457,6 +511,7 @@ do_contracts() {
 
 run_target() {
     local action="$1"
+    check_manifest_nonempty_and_statuses
     case "$TARGET" in
         recipes)         do_recipes "$action" ;;
         contracts)       do_contracts "$action" ;;
@@ -470,8 +525,85 @@ run_target() {
             regen_coverage_matrix "$action"
             regen_summary "$action"
             ;;
-        *) echo "ERROR: unknown --target $TARGET" >&2; exit 1 ;;
+        *) echo "ERROR: unknown --target $TARGET" >&2; exit 2 ;;
     esac
+}
+
+self_test() {
+    local tmp_base t bad=0 rc
+    tmp_base="${TMPDIR:-/tmp}"
+    tmp_base="${tmp_base%/}"
+    [ -n "$tmp_base" ] || tmp_base=/tmp
+    t="$(mktemp -d "${tmp_base}/arch-demos-st.XXXXXX")"
+    case "$t" in
+        "${tmp_base}"/arch-demos-st.*) ;;
+        *) echo "REFUSED: unexpected mktemp path: $t" >&2; return 2 ;;
+    esac
+    row() {
+        if [[ "$2" -eq "$3" ]]; then
+            echo "ok    $1"
+        else
+            echo "FAIL  $1 (got rc $3, want $2)" >&2
+            bad=$((bad + 1))
+        fi
+    }
+    mk_fixture() {
+        local d="$1"
+        if [[ -n "$d" && "$d" != "/" && -d "$d" ]]; then
+            case "$d" in "${tmp_base}"/arch-demos-st.*) rm -rf -- "$d" ;; *) return 2 ;; esac
+        fi
+        mkdir -p "$d/scripts" "$d/docs/specifications/architecture-demos" "$d/examples/inference" "$d/contracts"
+        cp "${BASH_SOURCE[0]}" "$d/scripts/architecture-demos-gen.sh"
+        cat > "$d/docs/specifications/architecture-demos/manifest.yaml" <<'YAML'
+version: "1.0.0"
+summary: { certified: 1, in_progress: 0, blocked: 0, total: 1 }
+families:
+  - name: demo
+    status: certified
+    recipe_path: examples/inference/inference_demo_smoke.rs
+    provable_contract: contracts/inference-demo-smoke-v1.yaml
+    citation: "Test"
+YAML
+        printf '**Totals:** 1 certified · 0 in-progress · 0 blocked · **1 total**\n' \
+            > "$d/docs/specifications/architecture-demos/coverage-matrix.md"
+        printf '// demo\n' > "$d/examples/inference/inference_demo_smoke.rs"
+        printf 'metadata: {}\n' > "$d/contracts/inference-demo-smoke-v1.yaml"
+        printf '[[example]]\nname = "inference_demo_smoke"\npath = "examples/inference/inference_demo_smoke.rs"\n' \
+            > "$d/Cargo.toml"
+    }
+    mk_fixture "$t/f"
+    rc=0; bash "$t/f/scripts/architecture-demos-gen.sh" --check >/dev/null 2>&1 || rc=$?
+    row "clean fixture passes" 0 "$rc"
+
+    rm -f "$t/f/examples/inference/inference_demo_smoke.rs"
+    rc=0; bash "$t/f/scripts/architecture-demos-gen.sh" --check >/dev/null 2>&1 || rc=$?
+    row "MUST-RED: missing certified recipe file" 1 "$rc"
+
+    mk_fixture "$t/f"
+    printf '# name = "inference_demo_smoke"\n' > "$t/f/Cargo.toml"
+    rc=0; bash "$t/f/scripts/architecture-demos-gen.sh" --check >/dev/null 2>&1 || rc=$?
+    row "MUST-RED: commented-out Cargo.toml entry" 1 "$rc"
+
+    mk_fixture "$t/f"
+    printf '  - name: bad\n    status: in_progress\n' >> "$t/f/docs/specifications/architecture-demos/manifest.yaml"
+    rc=0; bash "$t/f/scripts/architecture-demos-gen.sh" --check >/dev/null 2>&1 || rc=$?
+    row "MUST-RED: unrecognized status (in_progress)" 1 "$rc"
+
+    mk_fixture "$t/f"
+    printf 'version: "1.0.0"\nsummary: { certified: 0, in_progress: 0, blocked: 0, total: 0 }\nfamilies: []\n' \
+        > "$t/f/docs/specifications/architecture-demos/manifest.yaml"
+    rc=0; bash "$t/f/scripts/architecture-demos-gen.sh" --check >/dev/null 2>&1 || rc=$?
+    row "MUST-REFUSE: zero families (anti-vacuity)" 2 "$rc"
+
+    mk_fixture "$t/f"
+    rc=0; bash "$t/f/scripts/architecture-demos-gen.sh" --check --unknown >/dev/null 2>&1 || rc=$?
+    row "MUST-REFUSE: unknown CLI flag" 2 "$rc"
+
+    if [[ -n "$t" && "$t" != "/" && -d "$t" ]]; then
+        case "$t" in "${tmp_base}"/arch-demos-st.*) rm -rf -- "$t" ;; *) ;; esac
+    fi
+    echo "architecture-demos-gen self-test: $([ "$bad" -eq 0 ] && echo PASS || echo FAIL) ($bad failed)"
+    [ "$bad" -eq 0 ]
 }
 
 case "$MODE" in
@@ -494,5 +626,8 @@ case "$MODE" in
             printf '%s\n' "${DRIFT[@]}"
         fi
         ;;
-    *) echo "usage: $0 {--check|--update|--diff} [--target ...]" >&2; exit 1 ;;
+    --self-test)
+        self_test
+        ;;
+    *) echo "usage: $0 {--check|--update|--diff|--self-test} [--target ...]" >&2; exit 2 ;;
 esac

@@ -19,7 +19,21 @@ run_one() { # $1 file $2 want
     fail=$((fail + 1))
   fi
 }
-for f in "$fx"/refuse/*.yaml; do run_one "$f" 1; done
-for f in "$fx"/accept/*.yaml; do run_one "$f" 0; done
+refuse_n=0
+accept_n=0
+for f in "$fx"/refuse/*.yaml; do
+  [ -f "$f" ] || continue
+  refuse_n=$((refuse_n + 1))
+  run_one "$f" 1
+done
+for f in "$fx"/accept/*.yaml; do
+  [ -f "$f" ] || continue
+  accept_n=$((accept_n + 1))
+  run_one "$f" 0
+done
+if [ "$refuse_n" -eq 0 ] || [ "$accept_n" -eq 0 ]; then
+  echo "FALSIFIER REFUSED: vacuous fixture set (refuse=$refuse_n, accept=$accept_n)" >&2
+  exit 2
+fi
 if [ "$fail" -ne 0 ]; then echo "falsifier: $fail failure(s)" >&2; exit 1; fi
-echo "falsifier: all refuse fixtures exit 1, all accept fixtures exit 0"
+echo "falsifier: all $refuse_n refuse fixtures exit 1, all $accept_n accept fixtures exit 0"
