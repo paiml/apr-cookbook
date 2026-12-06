@@ -16,7 +16,7 @@
 # BLIND SPOT, by construction: a job that is a `uses:` call to another repo's reusable
 # workflow has no local runs-on, so its runner is decided in that repo. The FOUR this repo
 # calls, checked by hand on 2026-09-23/24:
-#   ci.yml         paiml/.github sovereign-ci.yml@69482db7   runs_on input default self-hosted clean-room
+#   ci.yml         paiml/.github sovereign-ci.yml@581d492c   runs_on input default self-hosted clean-room
 #   pr-gate.yml    paiml/.github pr-gate.yml@main            [self-hosted, Linux, X64, clean-room, intel]
 #                  (branch-pinned: it can move under this note -- pin it by sha)
 #   unified-gate-advisory.yml  paiml/.github unified-gate.yml@b6c24635   self-hosted clean-room / gpu

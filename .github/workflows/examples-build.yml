@@ -33,7 +33,12 @@ jobs:
           if [ "$WORK_ROOT" != "$(dirname "${RUNNER_TEMP:-/dev/null}")" ] || [ ! -d "$WORK_ROOT" ]; then
             WORK_ROOT="$(dirname "$GITHUB_WORKSPACE")"
           fi
-          chown -R 1000:1000 "$WORK_ROOT" 2>/dev/null || true
+          # The runner uid differs per host: read it from /__e (the runner's own externals mount).
+          OWNER_UG="$(stat -c '%u:%g' /__e)" || OWNER_UG=""
+          case "$OWNER_UG" in
+            ''|0:*) echo "::error::cannot name the runner user from /__e ('$OWNER_UG')"; exit 1 ;;
+          esac
+          chown -R "$OWNER_UG" "$WORK_ROOT" 2>/dev/null || true
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           persist-credentials: false
@@ -50,4 +55,9 @@ jobs:
           if [ "$WORK_ROOT" != "$(dirname "${RUNNER_TEMP:-/dev/null}")" ] || [ ! -d "$WORK_ROOT" ]; then
             WORK_ROOT="$(dirname "$GITHUB_WORKSPACE")"
           fi
-          chown -R 1000:1000 "$WORK_ROOT" 2>/dev/null || true
+          # The runner uid differs per host: read it from /__e (the runner's own externals mount).
+          OWNER_UG="$(stat -c '%u:%g' /__e)" || OWNER_UG=""
+          case "$OWNER_UG" in
+            ''|0:*) echo "::error::cannot name the runner user from /__e ('$OWNER_UG')"; exit 1 ;;
+          esac
+          chown -R "$OWNER_UG" "$WORK_ROOT" 2>/dev/null || true

@@ -73,13 +73,13 @@ codegen-units = 1
 strip = "symbols"
 
 [dependencies]
-# APR-MONO v0.74.0 — canonical crate names from crates.io.
+# APR-MONO v0.76.0 — canonical crate names from crates.io.
 # Root `aprender` facade doesn't forward features, so depend on aprender-core
 # (whose lib name is "aprender") with a package rename. Same trick the monorepo uses.
 # For local co-development with ../aprender, uncomment [patch.crates-io] below.
-aprender = { version = "0.74.0", package = "aprender-core", features = ["format-compression"] }
-aprender-compute = "0.74.0"   # package `aprender-compute`, lib name `trueno`
-aprender-train = "0.74.0"     # package `aprender-train`, lib name `entrenar`
+aprender = { version = "0.76.0", package = "aprender-core", features = ["format-compression"] }
+aprender-compute = "0.76.0"   # package `aprender-compute`, lib name `trueno`
+aprender-train = "0.76.0"     # package `aprender-train`, lib name `entrenar`
 ndarray = "0.16"  # For aprender-train Tensor gradients
 
 # CLI
@@ -107,7 +107,7 @@ flate2 = "1"
 blake3 = "1"
 lz4_flex = "0.11.3"
 zstd = "0.13.3"
-ed25519-dalek = "2.1.1"
+ed25519-dalek = "3"
 # Rayon for the MoE dispatch parallelism bench (PMAT-085)
 rayon = "1.10"
 
@@ -121,28 +121,28 @@ proptest = "1"
 criterion = { version = "0.5", features = ["html_reports"] }
 tempfile = "3"
 lz4_flex = "0.11.3"
-ed25519-dalek = "2.1.1"
+ed25519-dalek = "3"
 zstd = "0.13.3"
 # F2 zero-copy mmap falsification
 memmap2 = "0.9"
 # In-process contract validation (replaces external `pv` dependency)
 # package `aprender-contracts`, lib name `provable_contracts`
-aprender-contracts = "0.74.0"
+aprender-contracts = "0.76.0"
 # Data loading (PMAT-066 centralize-cookbooks: ex-alimentar examples)
 # package `aprender-data`, lib name `alimentar` — use directly, no deprecation shim
-alimentar = { version = "0.74.0", package = "aprender-data", features = ["doctest"] }
+alimentar = { version = "0.76.0", package = "aprender-data", features = ["doctest"] }
 arrow = { version = "60", default-features = false, features = ["prettyprint", "ipc"] }
 # Note: serde_yaml moved to [dependencies] by PMAT-065 (validate_recipe in lib);
 # PMAT-067's visualization validator uses the same dep transitively.
 
 # Sister crates (PMAT-073 expand-cookbooks: 6 crates, 18 recipes minimum).
 # Lib names differ from package names — see subcrate-coverage.md for usage.
-aprender-mcp = "0.74.0"               # lib `aprender_mcp`
-aprender-tsp = "0.74.0"               # lib `aprender_tsp`
-aprender-shell = "0.74.0"             # lib `aprender_shell`
-aprender-monte-carlo = "0.74.0"       # lib `aprender_monte_carlo`
-aprender-cgp = "0.74.0"               # lib `cgp` (CUDA feature opt-in via local cargo features)
-aprender-contracts-macros = "0.74.0"  # lib `provable_contracts_macros` (proc-macro)
+aprender-mcp = "0.76.0"               # lib `aprender_mcp`
+aprender-tsp = "0.76.0"               # lib `aprender_tsp`
+aprender-shell = "0.76.0"             # lib `aprender_shell`
+aprender-monte-carlo = "0.76.0"       # lib `aprender_monte_carlo`
+aprender-cgp = "0.76.0"               # lib `cgp` (CUDA feature opt-in via local cargo features)
+aprender-contracts-macros = "0.76.0"  # lib `provable_contracts_macros` (proc-macro)
 
 # ---------------------------------------------------------------------------
 # Local-development patch: point the four APR-MONO deps at a co-checked-out
