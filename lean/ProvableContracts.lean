@@ -216,3 +216,9 @@ import ProvableContracts.Finetune.T4Prm
 import ProvableContracts.Finetune.T4Gkd
 import ProvableContracts.Finetune.T4Gspo
 import ProvableContracts.Finetune.T4Mpo
+
+-- Sovereign shareable-artifact & verification recipes (Issue #554).
+import ProvableContracts.ShareVerify.WasmShareBundle
+import ProvableContracts.ShareVerify.VerifiedNotebook
+import ProvableContracts.ShareVerify.VerifiedGameStudio
+import ProvableContracts.ShareVerify.FivePillarGate

@@ -1,0 +1,193 @@
+metadata:
+  version: "1.0.0"
+  created: "2026-12-06"
+  author: "PAIML Engineering"
+  description: "Shareable verified WASM simulation/game bundle (pv + SHACL + probador + MANIFEST.toml + Obsidian SVG)"
+  references:
+    - "docs/specifications/apr-cookbook.md"
+    - "Knublauch & Kontokostas (2017) W3C Shapes Constraint Language (SHACL)"
+  depends_on:
+    - "recipe-iiur-v1"
+  tags:
+    - wasm
+    - share-verify
+    - shacl
+    - probador
+
+kernel_structure:
+  phases:
+    - name: manifest_pinning
+      description: "Parse strict MANIFEST.toml and verify SHA-256 checksums across all bundle files"
+      invariant: "G1: aprender_rev is 40-char lower hex, replay_hash is 64-char lower hex, every file digest matches disk"
+    - name: contract_and_shacl
+      description: "Validate contract.yaml via provable_contracts and RDF graph against closed SHACL shapes.yaml"
+      invariant: "G2 & G3: zero pv violations and focus_nodes >= 1 with zero SHACL violations"
+    - name: probador_and_replay
+      description: "Enforce probador C001..=C010 compliance, <= 65 KiB gz WASM budget, and seeded deterministic replay"
+      invariant: "G4 & G5: zero panic paths, zero hand-written JS, replay_hash reproduces deterministically"
+    - name: attestation_and_svg
+      description: "Emit 100-pt rubric breakdown, L1..=L5 proof tier, attestation.json, and <= 4,000 B Obsidian SVG scorecard"
+      invariant: "No G1..=G5 bypass; SVG contains zero scripts or active event handlers"
+
+equations:
+  manifest_integrity:
+    formula: "sha256(file_k) == manifest.sha256[file_k] && is_hex(aprender_rev, 40) && is_hex(replay_hash, 64)"
+    domain: "bundle_dir: Path"
+    codomain: "bool"
+    invariants:
+      - "Every required bundle artifact matches its pinned SHA-256 digest on disk"
+      - "aprender_rev is 40 lowercase hex chars; replay_hash is 64 lowercase hex chars"
+    preconditions:
+      - "bundle_dir contains MANIFEST.toml"
+    postconditions:
+      - "g1_manifest_integrity == true iff all checksums and revisions match"
+    lean_theorem: "ProvableContracts.ShareVerify.WasmShareBundle.ManifestIntegrity"
+    tolerance: 0
+    lean:
+      theorem: "ProvableContracts.ShareVerify.WasmShareBundle.ManifestIntegrity"
+      status: proved
+      module: "lean/ProvableContracts/ShareVerify/WasmShareBundle.lean"
+
+  hard_fail_floor:
+    formula: "verdict == PASS <=> (g1 && g2 && g3 && g4 && g5)"
+    domain: "gates: GateFloor"
+    codomain: "bool"
+    invariants:
+      - "Hard-fail compliance floor G1..=G5 cannot be outweighed by rubric partial credit"
+    preconditions:
+      - "gates evaluated over a complete bundle directory"
+    postconditions:
+      - "any false gate yields verdict == FAIL and total_score < 100"
+    lean_theorem: "ProvableContracts.ShareVerify.WasmShareBundle.HardFailFloor"
+    tolerance: 0
+    lean:
+      theorem: "ProvableContracts.ShareVerify.WasmShareBundle.HardFailFloor"
+      status: proved
+      module: "lean/ProvableContracts/ShareVerify/WasmShareBundle.lean"
+
+  deterministic_replay:
+    formula: "run_deterministic_sim(seed, n) == run_deterministic_sim(seed, n)"
+    domain: "seed: u64"
+    codomain: "hex64"
+    invariants:
+      - "Equal seeds produce byte-identical traces and SHA-256 replay hashes"
+    preconditions:
+      - "seed > 0"
+    postconditions:
+      - "replay_hash == manifest.replay_hash"
+    lean_theorem: "ProvableContracts.ShareVerify.WasmShareBundle.DeterministicReplay"
+    tolerance: 0
+    lean:
+      theorem: "ProvableContracts.ShareVerify.WasmShareBundle.DeterministicReplay"
+      status: proved
+      module: "lean/ProvableContracts/ShareVerify/WasmShareBundle.lean"
+
+  rubric_bounded:
+    formula: "total_score = p1 + p2 + p3 + p4 <= 100"
+    domain: "p1, p2, p3, p4 in 0..=25"
+    codomain: "u8"
+    invariants:
+      - "Each of the four verification pillars contributes at most 25 points"
+    preconditions:
+      - "each pillar score is bounded in 0..=25"
+    postconditions:
+      - "rubric.total_score <= 100"
+    lean_theorem: "ProvableContracts.ShareVerify.WasmShareBundle.RubricBounded"
+    tolerance: 0
+    lean:
+      theorem: "ProvableContracts.ShareVerify.WasmShareBundle.RubricBounded"
+      status: proved
+      module: "lean/ProvableContracts/ShareVerify/WasmShareBundle.lean"
+
+proof_obligations:
+  - type: invariant
+    property: "Manifest integrity checksums match disk files"
+    formal: "forall k. sha256(disk[k]) == manifest.sha256[k]"
+    tolerance: 0.0
+    applies_to: manifest_integrity
+    lean:
+      theorem: "ProvableContracts.ShareVerify.WasmShareBundle.ManifestIntegrity"
+      status: proved
+      module: "ProvableContracts.ShareVerify.WasmShareBundle"
+  - type: invariant
+    property: "Hard-fail compliance floor G1..=G5 gates final PASS verdict"
+    formal: "verdict == PASS <-> (g1 && g2 && g3 && g4 && g5)"
+    tolerance: 0.0
+    applies_to: hard_fail_floor
+    lean:
+      theorem: "ProvableContracts.ShareVerify.WasmShareBundle.HardFailFloor"
+      status: proved
+      module: "ProvableContracts.ShareVerify.WasmShareBundle"
+  - type: determinism
+    property: "Seeded simulation produces identical trace and replay_hash"
+    formal: "run_deterministic_sim(seed, n) == run_deterministic_sim(seed, n)"
+    tolerance: 0.0
+    applies_to: deterministic_replay
+    lean:
+      theorem: "ProvableContracts.ShareVerify.WasmShareBundle.DeterministicReplay"
+      status: proved
+      module: "ProvableContracts.ShareVerify.WasmShareBundle"
+  - type: bound
+    property: "100-point rubric sum never exceeds 100"
+    formal: "p1 + p2 + p3 + p4 <= 100"
+    tolerance: 0.0
+    applies_to: rubric_bounded
+    lean:
+      theorem: "ProvableContracts.ShareVerify.WasmShareBundle.RubricBounded"
+      status: proved
+      module: "ProvableContracts.ShareVerify.WasmShareBundle"
+
+falsification_tests:
+  - id: FALSIFY-WASM-SHARE-001
+    rule: "Tampered bundle artifact fails G1"
+    prediction: "Modifying any file in the bundle breaks G1 and forces verdict=FAIL"
+    test: "cargo test --example wasm_verified_share_bundle -- g1_tamper_in_any_bundle_file_hard_fails"
+    if_fails: "Manifest checksum check skipped a bundle artifact"
+  - id: FALSIFY-WASM-SHARE-002
+    rule: "Invalid contract.yaml fails G2 and invalid RDF/SHACL fails G3"
+    prediction: "Bad pv YAML fails G2; zero focus node or permissive shapes.yaml fails G3"
+    test: "cargo test --example wasm_verified_share_bundle -- g2_invalid_contract_hard_fails"
+    if_fails: "In-process pv or SHACL validation passed malformed metadata"
+  - id: FALSIFY-WASM-SHARE-003
+    rule: "Failed probador compliance or replay hash mismatch fails G4/G5"
+    prediction: "Any G1..=G5 false flag or seed mismatch yields FAIL and rubric < 100"
+    test: "cargo test --example wasm_verified_share_bundle -- g4_and_g5_enforce_probador_and_replay_hash"
+    if_fails: "Gate floor allowed partial-credit PASS"
+  - id: FALSIFY-WASM-SHARE-004
+    rule: "100-point rubric bounded and Obsidian SVG deterministic under budget"
+    prediction: "Rubric never exceeds 100 and SVG stays <= 4000 B with zero active script"
+    test: "cargo test --example wasm_verified_share_bundle -- prop_hard_fail_floor_always_forces_fail_verdict"
+    if_fails: "Rubric exceeded 100 points or SVG exceeded 4,000 B budget"
+
+kani_harnesses:
+  - id: KANI-WASM-SHARE-001
+    obligation: "Hard-fail compliance floor G1..=G5 gates final PASS verdict"
+    bound: 32
+    strategy: exhaustive
+    harness: "kani_harnesses::wasm_share_hard_fail_floor"
+  - id: KANI-WASM-SHARE-002
+    obligation: "100-point rubric sum never exceeds 100"
+    bound: 26
+    strategy: bounded_int
+    harness: "kani_harnesses::wasm_share_rubric_bounded"
+  - id: KANI-WASM-SHARE-003
+    obligation: "Manifest integrity checksums match disk files"
+    bound: 16
+    strategy: bounded_int
+    harness: "kani_harnesses::wasm_share_manifest_integrity"
+  - id: KANI-WASM-SHARE-004
+    obligation: "Seeded simulation produces identical trace and replay_hash"
+    bound: 16
+    strategy: bounded_int
+    harness: "kani_harnesses::wasm_share_deterministic_replay"
+
+qa_gate:
+  id: F-WASM-SHARE-001
+  name: "Shareable Verified WASM Bundle Contract"
+  description: "Canonical 3-file bundle + G1..=G5 hard-fail floor + 100-pt rubric + Obsidian SVG badge"
+  checks:
+    - "g1_manifest_sha256_verified"
+    - "g2_g3_pv_and_shacl_conform"
+    - "g4_g5_probador_and_replay_verified"
+    - "svg_under_4000_bytes_zero_js"
+  pass_criteria: "All unit and 100-case property tests pass; attestation verdict is PASS with score 100/100 at L5"

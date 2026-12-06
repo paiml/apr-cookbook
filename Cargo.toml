@@ -440,6 +440,14 @@ path = "examples/wasm/wasm_streaming_compilation.rs"
 name = "wasm_model_loader"
 path = "examples/wasm/wasm_model_loader/main.rs"
 
+[[example]]
+name = "wasm_verified_share_bundle"
+path = "examples/wasm/wasm_verified_share_bundle.rs"
+
+[[example]]
+name = "wasm_verified_game_studio"
+path = "examples/wasm/wasm_verified_game_studio.rs"
+
 # Category I: GPU Acceleration
 [[example]]
 name = "flash_attention_inference"
@@ -3429,6 +3437,14 @@ path = "examples/advanced/adv_iiur_compliance_scorer.rs"
 [[example]]
 name = "adv_capability_manifest_validator"
 path = "examples/advanced/adv_capability_manifest_validator.rs"
+
+[[example]]
+name = "adv_verified_notebook"
+path = "examples/advanced/adv_verified_notebook.rs"
+
+[[example]]
+name = "adv_sovereign_five_pillar_gate"
+path = "examples/advanced/adv_sovereign_five_pillar_gate.rs"
 
 [[example]]
 name = "cgp_baseline_diff_classifier"

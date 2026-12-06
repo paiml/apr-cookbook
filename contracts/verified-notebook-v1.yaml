@@ -1,0 +1,164 @@
+metadata:
+  version: "1.0.0"
+  created: "2026-12-06"
+  author: "PAIML Engineering"
+  description: "Verified Electronic Notebook (kind=notebook, monotonic 1..=N execution, SHA-256 pinning, zero-JS fallback)"
+  references:
+    - "docs/specifications/apr-cookbook.md"
+    - "Rule et al. (2018) CHI Exploration and Explanation in Computational Notebooks"
+    - "Kluyver et al. (2016) ELPUB Jupyter Notebooks"
+  depends_on:
+    - "recipe-iiur-v1"
+  tags:
+    - notebook
+    - verification
+    - sha256-pinning
+    - zero-js
+
+kernel_structure:
+  phases:
+    - name: header_and_contract
+      description: "Enforce kind = notebook, non-empty cell list, and validate pv cell contract YAML"
+      invariant: "Anti-vacuity: 0 cells refused; unknown kind refused"
+    - name: monotonic_execution
+      description: "Execute cells strictly in 1..=N order, rejecting skipped, duplicate, out-of-order, or forward deps"
+      invariant: "cells[i].cell_id == i + 1 and depends_on subset 1..cell_id"
+    - name: pin_and_chain
+      description: "Canonicalize IEEE-754 bits, check output SHA-256 pin, check prev_chain_hash, and extend chain"
+      invariant: "Any stale or tampered upstream cell breaks downstream chain verification"
+    - name: static_fallback_export
+      description: "Render deterministic zero-JS static HTML and <= 4,000 B Obsidian SVG chart"
+      invariant: "No <script>, javascript:, or inline event handler present in HTML/SVG"
+
+equations:
+  monotonic_order:
+    formula: "forall i in 0..N: cells[i].cell_id == i + 1 && forall d in depends_on: 1 <= d < cell_id"
+    domain: "cells: NotebookCell[]"
+    codomain: "bool"
+    invariants:
+      - "Cell indices follow 1, 2, ..., N with zero gaps or duplicates"
+      - "Dependencies point strictly backwards"
+    preconditions:
+      - "!cells.is_empty()"
+    postconditions:
+      - "cells_verified == cells.len()"
+    lean_theorem: "ProvableContracts.ShareVerify.VerifiedNotebook.MonotonicOrder"
+    tolerance: 0
+    lean:
+      theorem: "ProvableContracts.ShareVerify.VerifiedNotebook.MonotonicOrder"
+      status: proved
+      module: "lean/ProvableContracts/ShareVerify/VerifiedNotebook.lean"
+
+  chain_determinism:
+    formula: "chain_i == sha256(chain_{i-1} || cell_id || contract_id || sha256(output_i))"
+    domain: "(prev_hash, output_i)"
+    codomain: "hex64"
+    invariants:
+      - "Canonical little-endian float encoding (-0.0 normalized to +0.0, NaN/Inf forbidden)"
+      - "Stale upstream modification invalidates expected_prev_chain_hash"
+    preconditions:
+      - "all output floats are finite"
+    postconditions:
+      - "receipt1 == receipt2 for identical notebook inputs"
+    lean_theorem: "ProvableContracts.ShareVerify.VerifiedNotebook.ChainDeterminism"
+    tolerance: 0
+    lean:
+      theorem: "ProvableContracts.ShareVerify.VerifiedNotebook.ChainDeterminism"
+      status: proved
+      module: "lean/ProvableContracts/ShareVerify/VerifiedNotebook.lean"
+
+  zero_js_fallback:
+    formula: "svg.len() <= 4000 && !contains_script(html)"
+    domain: "receipt: NotebookReceipt"
+    codomain: "String"
+    invariants:
+      - "Zero <script> tags, javascript: URIs, or inline event handlers in static HTML fallback"
+    preconditions:
+      - "receipt has at least 1 verified cell"
+    postconditions:
+      - "export_static_html_svg produces identical HTML across runs"
+    lean_theorem: "ProvableContracts.ShareVerify.VerifiedNotebook.ZeroJsFallback"
+    tolerance: 0
+    lean:
+      theorem: "ProvableContracts.ShareVerify.VerifiedNotebook.ZeroJsFallback"
+      status: proved
+      module: "lean/ProvableContracts/ShareVerify/VerifiedNotebook.lean"
+
+proof_obligations:
+  - type: ordering
+    property: "Strictly monotonic 1..=N cell order with backward-only dependencies"
+    formal: "forall i. cell[i].id == i + 1 && forall d in dep. d < i + 1"
+    tolerance: 0.0
+    applies_to: monotonic_order
+    lean:
+      theorem: "ProvableContracts.ShareVerify.VerifiedNotebook.MonotonicOrder"
+      status: proved
+      module: "ProvableContracts.ShareVerify.VerifiedNotebook"
+  - type: determinism
+    property: "SHA-256 cell pinning and hash chaining detect stale or tampered cells"
+    formal: "sha256(out_i) == pinned_i && prev_chain_i == expected_prev_i"
+    tolerance: 0.0
+    applies_to: chain_determinism
+    lean:
+      theorem: "ProvableContracts.ShareVerify.VerifiedNotebook.ChainDeterminism"
+      status: proved
+      module: "ProvableContracts.ShareVerify.VerifiedNotebook"
+  - type: invariant
+    property: "Static HTML + SVG fallback contains zero active JavaScript"
+    formal: "!contains_script(html) && svg.len() <= 4000"
+    tolerance: 0.0
+    applies_to: zero_js_fallback
+    lean:
+      theorem: "ProvableContracts.ShareVerify.VerifiedNotebook.ZeroJsFallback"
+      status: proved
+      module: "ProvableContracts.ShareVerify.VerifiedNotebook"
+
+falsification_tests:
+  - id: FALSIFY-NB-001
+    rule: "Skipped, duplicate, out-of-order, forward-dep, or empty notebooks fail"
+    prediction: "execute_and_verify_notebook rejects all non-monotonic and empty notebooks"
+    test: "cargo test --example adv_verified_notebook -- monotonic_rejects_empty_skipped_duplicate_and_out_of_order_cells"
+    if_fails: "Execution allowed out-of-order or forward-referencing cells"
+  - id: FALSIFY-NB-002
+    rule: "Stale downstream cells and tampered outputs fail SHA-256 verification"
+    prediction: "Changing upstream seed or pinning wrong digest yields Err"
+    test: "cargo test --example adv_verified_notebook -- stale_cell_and_pin_mismatch_and_contract_violation_rejected"
+    if_fails: "Notebook failed to pin upstream chain state"
+  - id: FALSIFY-NB-003
+    rule: "Per-cell pv contract violation fails even with recomputed pin"
+    prediction: "Recomputed output SHA-256 violating cell contract still fails check_cell_contract"
+    test: "cargo test --example adv_verified_notebook -- contract_violation_with_valid_pin_fails"
+    if_fails: "Contract invariant bypassed when pin matched"
+  - id: FALSIFY-NB-004
+    rule: "Zero-JS static HTML + SVG fallback escapes untrusted fields"
+    prediction: "export_static_html_svg emits deterministic HTML/SVG with zero script/img tags"
+    test: "cargo test --example adv_verified_notebook -- recipe_runs_and_export_is_deterministic_zero_js"
+    if_fails: "Static zero-JS HTML/SVG fallback drifted or permitted unescaped markup"
+
+kani_harnesses:
+  - id: KANI-NB-001
+    obligation: "Strictly monotonic 1..=N cell order with backward-only dependencies"
+    bound: 4
+    strategy: bounded_int
+    harness: "kani_harnesses::notebook_monotonic_order"
+  - id: KANI-NB-002
+    obligation: "SHA-256 cell pinning and hash chaining detect stale or tampered cells"
+    bound: 4
+    strategy: bounded_int
+    harness: "kani_harnesses::notebook_chain_pin_integrity"
+  - id: KANI-NB-003
+    obligation: "Static HTML + SVG fallback contains zero active JavaScript"
+    bound: 4000
+    strategy: bounded_int
+    harness: "kani_harnesses::notebook_zero_js_export"
+
+qa_gate:
+  id: F-NOTEBOOK-001
+  name: "Verified Electronic Notebook Contract"
+  description: "Monotonic 1..=N cell execution, SHA-256 pinning, and zero-JS static HTML/SVG export"
+  checks:
+    - "monotonic_1_to_n_enforced"
+    - "sha256_pin_and_chain_verified"
+    - "per_cell_pv_contract_enforced"
+    - "zero_js_static_html_svg_exported"
+  pass_criteria: "All unit and 100-case property tests pass; stale/out-of-order notebooks fail closed"

@@ -1,0 +1,153 @@
+metadata:
+  version: "1.0.0"
+  created: "2026-12-06"
+  author: "PAIML Engineering"
+  description: "Sovereign 5-Pillar Quality Gate (100% llvm-cov + probador + pv/SHACL + pmat comply + bashrs lint)"
+  references:
+    - "Ohno (1988) Toyota Production System (Jidoka Fail-Closed)"
+    - "Popper (1959) The Logic of Scientific Discovery (Anti-Vacuity)"
+  depends_on:
+    - "recipe-iiur-v1"
+  tags:
+    - quality-gate
+    - anti-vacuity
+    - jidoka
+    - five-pillar
+
+kernel_structure:
+  phases:
+    - name: tool_availability_and_anti_vacuity
+      description: "Require all 5 external tools present and non-zero item counts per pillar"
+      invariant: "0 files, 0 routes, 0 focus nodes, or 0 scripts ALWAYS refuses rather than passing vacuously"
+    - name: threshold_enforcement
+      description: "Enforce 100% line coverage, 100% probador routes, 0 pv/SHACL violations, Grade A pmat, 0 bashrs issues"
+      invariant: "Zero warning tolerance across all 5 pillars; unconditional conjunction required"
+    - name: self_test_certification
+      description: "Prove gate fails on 10 planted defect/vacuity cases before certifying clean baseline"
+      invariant: "CI gate runs --self-test first and seals deterministic SHA-256 verdict receipt"
+
+equations:
+  anti_vacuity_non_empty:
+    formula: "(files > 0) && (routes > 0) && (focus_nodes > 0) && (pmat_files > 0) && (scripts > 0)"
+    domain: "counts: Nat^5"
+    codomain: "bool"
+    invariants:
+      - "Finding 0 items to check is classified as AntiVacuityRefusal, never PASS"
+    preconditions:
+      - "evidence counts measured directly from tool outputs"
+    postconditions:
+      - "zero in any denominator forces accepted == false"
+    lean_theorem: "ProvableContracts.ShareVerify.FivePillarGate.AntiVacuityNonEmpty"
+    tolerance: 0
+    lean:
+      theorem: "ProvableContracts.ShareVerify.FivePillarGate.AntiVacuityNonEmpty"
+      status: proved
+      module: "lean/ProvableContracts/ShareVerify/FivePillarGate.lean"
+
+  unconditional_acceptance:
+    formula: "accepted == (p1 && p2 && p3 && p4 && p5)"
+    domain: "pillars: PillarStatus[5]"
+    codomain: "bool"
+    invariants:
+      - "Every pillar is evaluated (no short-circuit masking downstream failures)"
+      - "Decision is accepted iff all 5 PillarVerdict statuses equal Pass"
+    preconditions:
+      - "all 5 tools reported telemetry"
+    postconditions:
+      - "any non-Pass pillar forces accepted == false"
+    lean_theorem: "ProvableContracts.ShareVerify.FivePillarGate.UnconditionalAcceptance"
+    tolerance: 0
+    lean:
+      theorem: "ProvableContracts.ShareVerify.FivePillarGate.UnconditionalAcceptance"
+      status: proved
+      module: "lean/ProvableContracts/ShareVerify/FivePillarGate.lean"
+
+  fail_closed_missing_tool:
+    formula: "!tool_available => status == MissingToolRefusal && accepted == false"
+    domain: "tool_available: bool"
+    codomain: "PillarStatus"
+    invariants:
+      - "Missing coverage/probador/pv/pmat/bashrs binary fails closed without bypass"
+    preconditions:
+      - "tool binary probed via PATH/command -v"
+    postconditions:
+      - "missing tool never downgrades to warning or skip"
+    lean_theorem: "ProvableContracts.ShareVerify.FivePillarGate.FailClosedMissingTool"
+    tolerance: 0
+    lean:
+      theorem: "ProvableContracts.ShareVerify.FivePillarGate.FailClosedMissingTool"
+      status: proved
+      module: "lean/ProvableContracts/ShareVerify/FivePillarGate.lean"
+
+proof_obligations:
+  - type: invariant
+    property: "Anti-vacuity rejects zero files, routes, focus nodes, or shell scripts"
+    formal: "count == 0 -> status == AntiVacuityRefusal"
+    tolerance: 0.0
+    applies_to: anti_vacuity_non_empty
+    lean:
+      theorem: "ProvableContracts.ShareVerify.FivePillarGate.AntiVacuityNonEmpty"
+      status: proved
+      module: "ProvableContracts.ShareVerify.FivePillarGate"
+  - type: invariant
+    property: "Final gate acceptance is strict conjunction of all 5 pillars"
+    formal: "accepted <-> (p1 && p2 && p3 && p4 && p5)"
+    tolerance: 0.0
+    applies_to: unconditional_acceptance
+    lean:
+      theorem: "ProvableContracts.ShareVerify.FivePillarGate.UnconditionalAcceptance"
+      status: proved
+      module: "ProvableContracts.ShareVerify.FivePillarGate"
+  - type: invariant
+    property: "Missing verification tool always triggers Jidoka fail-closed refusal"
+    formal: "!tool_available -> status == MissingToolRefusal"
+    tolerance: 0.0
+    applies_to: fail_closed_missing_tool
+    lean:
+      theorem: "ProvableContracts.ShareVerify.FivePillarGate.FailClosedMissingTool"
+      status: proved
+      module: "ProvableContracts.ShareVerify.FivePillarGate"
+
+falsification_tests:
+  - id: FALSIFY-5PILLAR-001
+    rule: "Self-test verifies 10 planted defect/vacuity cases fail closed"
+    prediction: "run_self_test() fails on 0-file, 99.9% cov, 0-route, blank canvas, 0-SHACL, missing pmat, 0-script, bashrs warning"
+    test: "cargo test --example adv_sovereign_five_pillar_gate -- self_test_passes_clean_and_refuses_all_planted_defects"
+    if_fails: "Gate allowed vacuous or under-threshold evidence to pass"
+  - id: FALSIFY-5PILLAR-002
+    rule: "In-process pv + SHACL focus-node check rejects empty graph"
+    prediction: "validate_shapes reports non-empty focus nodes and 0 violations only on valid input"
+    test: "cargo test --example adv_sovereign_five_pillar_gate -- anti_vacuity_zero_files_is_explicit_refusal"
+    if_fails: "SHACL focus count or closed shape check failed to trigger"
+  - id: FALSIFY-5PILLAR-003
+    rule: "Missing required CLI tool fails closed with MissingToolRefusal"
+    prediction: "Any pillar with tool_available == false yields MissingToolRefusal and accepted == false"
+    test: "cargo test --example adv_sovereign_five_pillar_gate -- missing_tools_always_fail_closed"
+    if_fails: "Missing tool skipped or passed instead of triggering Jidoka refusal"
+
+kani_harnesses:
+  - id: KANI-5PILLAR-001
+    obligation: "Anti-vacuity rejects zero files, routes, focus nodes, or shell scripts"
+    bound: 32
+    strategy: bounded_int
+    harness: "kani_harnesses::five_pillar_anti_vacuity"
+  - id: KANI-5PILLAR-002
+    obligation: "Final gate acceptance is strict conjunction of all 5 pillars"
+    bound: 32
+    strategy: exhaustive
+    harness: "kani_harnesses::five_pillar_unconditional_conjunction"
+  - id: KANI-5PILLAR-003
+    obligation: "Missing verification tool always triggers Jidoka fail-closed refusal"
+    bound: 2
+    strategy: exhaustive
+    harness: "kani_harnesses::five_pillar_fail_closed_missing_tool"
+
+qa_gate:
+  id: F-5PILLAR-001
+  name: "Sovereign 5-Pillar Quality Gate Contract"
+  description: "Unconditional 5-pillar conjunction with anti-vacuity and Jidoka fail-closed --self-test"
+  checks:
+    - "anti_vacuity_zero_count_refused"
+    - "missing_tool_fail_closed"
+    - "self_test_11_cases_verified"
+  pass_criteria: "All unit, self-test, and 100-case property tests pass; zero files always fails closed"

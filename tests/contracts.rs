@@ -244,6 +244,10 @@ const CONTRACT_FILES: &[&str] = &[
     "mmap-inference-v1.yaml",
     "recipe-iiur-config-v1.yaml",
     "recipe-iiur-v1.yaml",
+    "shareable-wasm-bundle-v1.yaml",
+    "sovereign-five-pillar-gate-v1.yaml",
+    "verified-game-studio-v1.yaml",
+    "verified-notebook-v1.yaml",
     "whisper-wer-v1.yaml",
 ];
 

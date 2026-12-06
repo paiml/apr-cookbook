@@ -107,6 +107,8 @@
 - [WebGPU Acceleration](./recipes/h-wasm/webgpu-acceleration.md)
 - [Streaming Compilation](./recipes/h-wasm/streaming-compilation.md)
 - [Model Loader](./recipes/h-wasm/model-loader.md)
+- [Verified Shareable Bundle](./recipes/h-wasm/verified-share-bundle.md)
+- [Verified Game Studio](./recipes/h-wasm/verified-game-studio.md)
 
 # Category I: GPU Acceleration
 
@@ -301,6 +303,8 @@
 - [A/B Experiment](./recipes/v-advanced/ab-experiment.md)
 - [Debug-Fix Loop](./recipes/v-advanced/debug-fix-loop.md)
 - [Compliance Audit](./recipes/v-advanced/compliance-audit.md)
+- [Verified Electronic Notebook](./recipes/v-advanced/verified-notebook.md)
+- [Sovereign 5-Pillar Quality Gate](./recipes/v-advanced/sovereign-five-pillar-gate.md)
 
 # Category Y: Acceleration
 

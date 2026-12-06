@@ -689,3 +689,101 @@ bindings:
   signature: 'cargo test --example whisper_transcribe test_transcribe'
   status: implemented
   notes: Forward pass determinism witnessed via WER=0 on deterministic simulator; same property holds for moonshine which uses the same deterministic test fixture.
+
+# ============================================================================
+# Issue #554 — Sovereign Shareable Artifact & Verification Recipes
+# ============================================================================
+- contract: shareable-wasm-bundle-v1.yaml
+  equation: manifest_integrity
+  module_path: apr_cookbook::examples::wasm::wasm_verified_share_bundle
+  function: parse_manifest_toml
+  signature: 'pub fn parse_manifest_toml(text: &str) -> Result<BundleManifest>'
+  status: implemented
+  notes: Strict TOML parser + G1 SHA-256 verification across all bundle files and 40-hex/64-hex revision pins.
+- contract: shareable-wasm-bundle-v1.yaml
+  equation: hard_fail_floor
+  module_path: apr_cookbook::examples::wasm::wasm_verified_share_bundle
+  function: verify_bundle
+  signature: 'pub fn verify_bundle(bundle_dir: &Path, bundle_id: &str, probador: &ProbadorReport, proof_tier: ProofLevel) -> Result<Attestation>'
+  status: implemented
+  notes: Enforces hard-fail compliance floor G1..=G5 alongside SHACL Core closed-world validation and probador C001..=C010.
+- contract: shareable-wasm-bundle-v1.yaml
+  equation: deterministic_replay
+  module_path: apr_cookbook::examples::wasm::wasm_verified_share_bundle
+  function: run_deterministic_sim
+  signature: 'pub fn run_deterministic_sim(seed: u64, steps: u32) -> (Vec<u8>, String)'
+  status: implemented
+  notes: Canonical LE symplectic trajectory rollout + SHA-256 replay hash verified across 100 proptest cases.
+- contract: shareable-wasm-bundle-v1.yaml
+  equation: rubric_bounded
+  module_path: apr_cookbook::examples::wasm::wasm_verified_share_bundle
+  function: score_rubric
+  signature: 'pub fn score_rubric(gates: &GateFloor, eq_count: usize, falsify_count: usize, wasm_gz_bytes: usize, proof_tier: ProofLevel) -> RubricBreakdown'
+  status: implemented
+  notes: Computes un-gameable 100-pt rubric across 4x25-pt pillars with zero partial-credit PASS bypass.
+
+- contract: verified-notebook-v1.yaml
+  equation: monotonic_order
+  module_path: apr_cookbook::examples::advanced::adv_verified_notebook
+  function: execute_and_verify_notebook
+  signature: 'pub fn execute_and_verify_notebook(nb: &VerifiedNotebook) -> Result<NotebookReceipt>'
+  status: implemented
+  notes: Rejects empty, skipped, duplicate, out-of-order, forward-dependency, and stale cells via 1..=N + genesis hash chain.
+- contract: verified-notebook-v1.yaml
+  equation: chain_determinism
+  module_path: apr_cookbook::examples::advanced::adv_verified_notebook
+  function: build_pinned_sample_notebook
+  signature: 'pub fn build_pinned_sample_notebook(notebook_id: &str, seed: u64) -> Result<VerifiedNotebook>'
+  status: implemented
+  notes: Canonical IEEE-754 float hashing and SHA-256 cell chain pinning verified over 100 proptest seeds.
+- contract: verified-notebook-v1.yaml
+  equation: zero_js_fallback
+  module_path: apr_cookbook::examples::advanced::adv_verified_notebook
+  function: export_static_html_svg
+  signature: 'pub fn export_static_html_svg(receipt: &NotebookReceipt) -> Result<String>'
+  status: implemented
+  notes: Emits deterministic zero-JS static HTML and <= 4,000 B Obsidian SVG chart.
+
+- contract: verified-game-studio-v1.yaml
+  equation: studio_bounds
+  module_path: apr_cookbook::examples::wasm::wasm_verified_game_studio::ArenaSim
+  function: evaluate_gates
+  signature: 'pub fn evaluate_gates(&self) -> GateReport'
+  status: implemented
+  notes: Evaluates arena bounds, pillar clearances, energy, LOS occlusion, and relic conservation every fixed 60 Hz step.
+- contract: verified-game-studio-v1.yaml
+  equation: studio_energy
+  module_path: apr_cookbook::examples::wasm::wasm_verified_game_studio::ArenaSim
+  function: step
+  signature: 'pub fn step(&mut self, policy: &PolicyMlp)'
+  status: implemented
+  notes: Conserves duel projectile kinetic speed and clamps signed Ed25519 APR2 PolicyMlp opponent velocities.
+- contract: verified-game-studio-v1.yaml
+  equation: studio_termination
+  module_path: apr_cookbook::examples::wasm::wasm_verified_game_studio::ArenaSim
+  function: evaluate_gates
+  signature: 'pub fn evaluate_gates(&self) -> GateReport'
+  status: implemented
+  notes: Preserves total relic budget, analytical pillar LOS occlusion (`fire_sunlight_beam`), and MAX_TICKS = 900 episode termination.
+
+- contract: sovereign-five-pillar-gate-v1.yaml
+  equation: anti_vacuity_non_empty
+  module_path: apr_cookbook::examples::advanced::adv_sovereign_five_pillar_gate
+  function: verify_in_process_pv_shacl
+  signature: 'pub fn verify_in_process_pv_shacl(input: &FivePillarInput) -> Result<usize>'
+  status: implemented
+  notes: Validates non-zero RDF focus nodes and closed SHACL Core conformance in-process via provable_contracts.
+- contract: sovereign-five-pillar-gate-v1.yaml
+  equation: unconditional_acceptance
+  module_path: apr_cookbook::examples::advanced::adv_sovereign_five_pillar_gate
+  function: evaluate_five_pillar_gate
+  signature: 'pub fn evaluate_five_pillar_gate(input: &FivePillarInput) -> GateDecision'
+  status: implemented
+  notes: Evaluates all 5 Sovereign pillars unconditionally without short-circuiting and seals deterministic receipt SHA-256.
+- contract: sovereign-five-pillar-gate-v1.yaml
+  equation: fail_closed_missing_tool
+  module_path: apr_cookbook::examples::advanced::adv_sovereign_five_pillar_gate
+  function: run_self_test
+  signature: 'pub fn run_self_test() -> Result<usize>'
+  status: implemented
+  notes: Certifies clean green baseline alongside 10 planted defect/vacuity cases (including missing tools and 0 files).

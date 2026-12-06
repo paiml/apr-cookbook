@@ -1,0 +1,156 @@
+metadata:
+  version: "1.0.0"
+  created: "2026-12-06"
+  author: "PAIML Engineering"
+  description: "Build Your Own Verified Game Studio (.apr APR2 signed AI policy + deterministic fixed-timestep physics & contract gates)"
+  references:
+    - "Meyer (1992) IEEE Computer Applying Design by Contract"
+    - "docs/specifications/apr-cookbook.md"
+  depends_on:
+    - "recipe-iiur-v1"
+    - "apr-format-roundtrip-v1"
+  tags:
+    - game-studio
+    - apr-v2
+    - fixed-timestep
+    - simulation
+
+kernel_structure:
+  phases:
+    - name: signed_apr_policy
+      description: "Encode and Ed25519-verify PolicyMlp weights in signed LZ4 APR2 binary container"
+      invariant: "Tampered bytes, missing signature, or non-finite weights fail closed before simulation"
+    - name: fixed_timestep_step
+      description: "Advance player, .apr AI boss, elastic projectile, and pillars at fixed dt = 1/60 s"
+      invariant: "Pure integer tick counter + deterministic trig yields bit-identical state trajectories"
+    - name: frame_contract_gates
+      description: "Verify bounds, energy conservation, pillar exclusion, beam LOS occlusion, and relic termination"
+      invariant: "All 5 gates hold at every tick; Break-It mutants trip their paired gate"
+
+equations:
+  studio_bounds:
+    formula: "abs(x) <= ARENA_HALF - r && abs(z) <= ARENA_HALF - r"
+    domain: "entities in {Player, Boss, Ball}"
+    codomain: "bool"
+    invariants:
+      - "No entity leaves the closed arena boundary"
+      - "Four arena pillars enforce strict circular clearance"
+    preconditions:
+      - "tick >= 0"
+    postconditions:
+      - "bounds_ok == true && pillar_ok == true"
+    lean_theorem: "ProvableContracts.ShareVerify.VerifiedGameStudio.StudioBounds"
+    tolerance: 1e-5
+    lean:
+      theorem: "ProvableContracts.ShareVerify.VerifiedGameStudio.StudioBounds"
+      status: proved
+      module: "lean/ProvableContracts/ShareVerify/VerifiedGameStudio.lean"
+
+  studio_energy:
+    formula: "abs(||v_ball|| - v0) < 1e-5 && ||v_boss|| <= BOSS_MAX_SPEED + 1e-5"
+    domain: "velocities: f64 x f64"
+    codomain: "bool"
+    invariants:
+      - "Elastic duel projectile speed remains normalized at BALL_SPEED_V0"
+      - "Boss speed clamped by .apr PolicyMlp bounded output"
+    preconditions:
+      - "v0 > 0 && BOSS_MAX_SPEED > 0"
+    postconditions:
+      - "energy_ok == true"
+    lean_theorem: "ProvableContracts.ShareVerify.VerifiedGameStudio.EnergyConservation"
+    tolerance: 1e-5
+    lean:
+      theorem: "ProvableContracts.ShareVerify.VerifiedGameStudio.EnergyConservation"
+      status: proved
+      module: "lean/ProvableContracts/ShareVerify/VerifiedGameStudio.lean"
+
+  studio_termination:
+    formula: "relics_active + relics_collected == RELIC_TOTAL && tick <= MAX_TICKS"
+    domain: "ArenaSim"
+    codomain: "bool"
+    invariants:
+      - "Relic count is strictly conserved across pickups"
+      - "Episode terminates in Playing, Victory, or BoundedTimeout within MAX_TICKS"
+    preconditions:
+      - "RELIC_TOTAL == 3"
+    postconditions:
+      - "termination_ok == true"
+    lean_theorem: "ProvableContracts.ShareVerify.VerifiedGameStudio.RelicConservation"
+    tolerance: 0
+    lean:
+      theorem: "ProvableContracts.ShareVerify.VerifiedGameStudio.RelicConservation"
+      status: proved
+      module: "lean/ProvableContracts/ShareVerify/VerifiedGameStudio.lean"
+
+proof_obligations:
+  - type: invariant
+    property: "Arena bounds and pillar clearances hold on every tick"
+    formal: "bounds_ok(sim) && pillar_ok(sim)"
+    tolerance: 1.0e-5
+    applies_to: studio_bounds
+    lean:
+      theorem: "ProvableContracts.ShareVerify.VerifiedGameStudio.StudioBounds"
+      status: proved
+      module: "ProvableContracts.ShareVerify.VerifiedGameStudio"
+  - type: conservation
+    property: "Projectile kinetic speed and boss max speed remain conserved"
+    formal: "abs(||v_ball|| - v0) < 1e-5 && ||v_boss|| <= v_max"
+    tolerance: 1.0e-5
+    applies_to: studio_energy
+    lean:
+      theorem: "ProvableContracts.ShareVerify.VerifiedGameStudio.EnergyConservation"
+      status: proved
+      module: "ProvableContracts.ShareVerify.VerifiedGameStudio"
+  - type: termination
+    property: "Relic conservation and bounded MAX_TICKS termination hold"
+    formal: "relics_active + relics_collected == 3 && tick <= 900"
+    tolerance: 0.0
+    applies_to: studio_termination
+    lean:
+      theorem: "ProvableContracts.ShareVerify.VerifiedGameStudio.RelicConservation"
+      status: proved
+      module: "ProvableContracts.ShareVerify.VerifiedGameStudio"
+
+falsification_tests:
+  - id: FALSIFY-STUDIO-001
+    rule: "Tampered signed APR2 policy bundle fails signature verification"
+    prediction: "Flipping a byte, altering quantization, or rogue pubkey fails decode_verified_apr"
+    test: "cargo test --example wasm_verified_game_studio -- recipe_runs_and_apr_tamper_fails_closed"
+    if_fails: "Unsigned or corrupted .apr weights accepted into simulation"
+  - id: FALSIFY-STUDIO-002
+    rule: "Break-It mutants trip all 5 contract gates"
+    prediction: "Each of DisableBounds, SurgeEnergy, DisablePillarPushout, BypassLosOcclusion, DropRelicCounter fails its gate"
+    test: "cargo test --example wasm_verified_game_studio -- break_it_mutants_trip_every_single_gate"
+    if_fails: "Gate failed to detect planted physics/conservation violation"
+  - id: FALSIFY-STUDIO-003
+    rule: "Equal seeds produce identical trajectories and bounded termination"
+    prediction: "900 fixed-dt ticks finish cleanly with zero gate failures"
+    test: "cargo test --example wasm_verified_game_studio -- episode_terminates_within_max_ticks_and_pv_contract_validates"
+    if_fails: "Non-determinism or unbounded tick count detected"
+
+kani_harnesses:
+  - id: KANI-STUDIO-001
+    obligation: "Arena bounds and pillar clearances hold on every tick"
+    bound: 32
+    strategy: bounded_int
+    harness: "kani_harnesses::game_studio_bounds_clamp"
+  - id: KANI-STUDIO-002
+    obligation: "Relic conservation and bounded MAX_TICKS termination hold"
+    bound: 4
+    strategy: exhaustive
+    harness: "kani_harnesses::game_studio_relic_conservation"
+  - id: KANI-STUDIO-003
+    obligation: "Projectile kinetic speed and boss max speed remain conserved"
+    bound: 32
+    strategy: stub_float
+    harness: "kani_harnesses::game_studio_energy_speed_bound"
+
+qa_gate:
+  id: F-STUDIO-001
+  name: "Verified Game Studio .apr + Physics Contract"
+  description: "Signed APR2 opponent policy + deterministic 60Hz fixed-timestep gates + Break-It mutants"
+  checks:
+    - "signed_apr2_ed25519_verified"
+    - "all_5_studio_gates_pass_900_ticks"
+    - "all_5_break_it_mutants_killed"
+  pass_criteria: "All unit and 100-case property tests pass; all 5 Break-It mutants fail their respective gates"
