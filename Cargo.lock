@@ -180,9 +180,9 @@ checksum = "2a4385e2e34eb35d6b3efe798b9eb88096925d87726c0798709bf56d9ed84af3"
 
 [[package]]
 name = "apr-cli"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6595a1d19e04e5ffafc60e893d1f4f6e30dd8ddade9fd08b075df68293f499c8"
+checksum = "ab69f83148dfefcf3cf9f09209547816c16006b60f1448c6357fdf479f4d36e9"
 dependencies = [
  "anyhow",
  "aprender-build-sha",
@@ -230,6 +230,7 @@ dependencies = [
  "humansize",
  "libc",
  "parquet",
+ "percent-encoding",
  "rayon",
  "rmp-serde",
  "safetensors 0.4.5",
@@ -244,6 +245,7 @@ dependencies = [
  "tokio",
  "unicode-normalization",
  "ureq",
+ "url",
  "which 7.0.3",
 ]
 
@@ -289,9 +291,9 @@ dependencies = [
 
 [[package]]
 name = "apr-format"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "68ae9ec19a7160fefb88574757292b37b00f2955b6ca8c3424cb79a56b25da86"
+checksum = "52ac4cabcd41574c16a2513c7fe294d73ebbf3fe3f2a378f34cbfd49a831be1e"
 dependencies = [
  "aprender-legacy-codec",
  "half",
@@ -306,9 +308,9 @@ dependencies = [
 
 [[package]]
 name = "aprender"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3fc785a2b215ee02d01882a5cf4cf41cbe83259eec9b06d89585a25b4b06c433"
+checksum = "ad67a2861ff8531954ce3c84b5f60956888788514d143b638cd8bbec8dbc282b"
 dependencies = [
  "apr-cli",
  "aprender-core",
@@ -316,19 +318,18 @@ dependencies = [
 
 [[package]]
 name = "aprender-build-sha"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8ebe7625adac1741f741d4722b24fa59f068a28294a5b40f6383f3ca84346d26"
+checksum = "58189481c8cbc49b22e56a3a99340f3636fd954583c454c06e1d3cb57587d44c"
 
 [[package]]
 name = "aprender-cgp"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4a55a5ab989cc45d803f2b9a736689b64a317edf7a87570eafe2c907929fdee3"
+checksum = "dcabd276883418c5fe722bd391d12cfcf6d70f61e9266b3ec32d15ca9a945623"
 dependencies = [
  "anyhow",
  "aprender-build-sha",
- "chrono",
  "clap",
  "colored 3.1.1",
  "comfy-table 7.2.2",
@@ -342,9 +343,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-common"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d38f7ccc1700a3f816ec745867a52aad02b7f81f4bd235802914a3bb82622bb"
+checksum = "b5c6bbb463babf78ef30ae9179a3fcb4c36c75cbbcb752c7f30f8425ab2ea3ac"
 dependencies = [
  "clap",
  "lz4_flex 0.11.6",
@@ -353,9 +354,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-compute"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5358118799bf1d95822a5c48db8010671c18e44b859dd47835dedaf562f762a9"
+checksum = "fd8a5b35fa655ea55b34a3bbc95070053e885774aa2ab4eb3c00a26453481502"
 dependencies = [
  "anyhow",
  "aprender-contracts",
@@ -363,7 +364,6 @@ dependencies = [
  "aprender-gemm-codegen",
  "aprender-quant",
  "bytemuck",
- "chrono",
  "futures-intrusive",
  "hostname",
  "num_cpus",
@@ -379,9 +379,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-contracts"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d306bb67c3f33d0fd34ea24fdb0effa54d002d1b56604df23e6bae1b40ab6474"
+checksum = "1f6c857267c83d87a1091537d511e136f11e7fbce9d5aa1a21d715188495b1ad"
 dependencies = [
  "aprender-contracts-macros",
  "blake3",
@@ -389,7 +389,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
- "serde_yaml",
+ "serde_norway",
  "sha2 0.10.9",
  "syn",
  "thiserror 2.0.18",
@@ -397,13 +397,14 @@ dependencies = [
 
 [[package]]
 name = "aprender-contracts-cli"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d6e47effb668413d8e141994f613d108f1c397244c0397c2b25879b9e184c7b2"
+checksum = "a0454e8c039fc4d173fd2b50b57dfc2c9434bec65bb548aa97905d864660caad"
 dependencies = [
  "aprender-common",
  "aprender-contracts",
  "clap",
+ "regex",
  "serde",
  "serde-saphyr",
  "serde_json",
@@ -412,9 +413,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-contracts-macros"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "94f7b8e0b10c91ab8624907f806ab2adc41d395c0d6a9e41bb719b86da9d7077"
+checksum = "a6e1863bc44a1e9f32443a0f9a2bdfd76345be2c71d160bd53ffae5fe1b116c2"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -423,9 +424,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-core"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f3f7c8adbdfdb5e7048b9aede48610fe7736e922482729331703b7acb1b4de17"
+checksum = "6d390b156b1bb404b55ccdcb3466b991ab9b47b42a1175fc024fa4ab8da7e66e"
 dependencies = [
  "aes-gcm",
  "apr-format",
@@ -461,9 +462,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-data"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3eb008d7597eb5a1d50105126a551ce94bd17b6ae8e50d2a1078a89767312589"
+checksum = "a7ec494d6de5709cb53aaa4c4c5d603bfb7b9d631affa081bfc6310236f180aa"
 dependencies = [
  "aprender-build-sha",
  "arrow",
@@ -494,9 +495,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-db"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "edd574b2ed98c884389fec03629a1e0c2b99f5d2ea37e4c200c54c8acd9d0ae0"
+checksum = "b31be5603f0552ea1170854a7633de88a34aa48875c7e82c71eac38ee2d53a74"
 dependencies = [
  "anyhow",
  "aprender-build-sha",
@@ -529,9 +530,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-gemm-codegen"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b77ffc52c414114e094f664079233f2270942cc6a003990f43eaa70d856169bc"
+checksum = "35c18117cdc89aa4f85f0ee86428d25d0557319c0a2c9880c6aa3ee2071c3748"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -540,9 +541,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-graph"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f5f8dc847371b76e76f7816f50fa859c0e994ebabd707ec9200582d7fe34e0fb"
+checksum = "5746767e4efe1415e2f2cff6a22af46dad3a84a6d903fbd79dfbcc8740cc5110"
 dependencies = [
  "anyhow",
  "aprender-compute",
@@ -555,18 +556,18 @@ dependencies = [
 
 [[package]]
 name = "aprender-legacy-codec"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38450b38268f2de1dc44e2a8f09e7c8f4272b65d05443e58274b8ad702dc9bb0"
+checksum = "f7c1de7bf4cfe30ab2e7dd4e3324ccda4c6d3f1d1c3674800cefdaa4ccee1728"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "aprender-mcp"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57516361031f363623f157e1e8328558eae3edb71b24ab8eeb7725c3c98be77a"
+checksum = "558efabbe4dad0fdab63f0d3888f3a7ff04f2bb927248abb1a744ab4f9c25c24"
 dependencies = [
  "inventory",
  "nix 0.29.0",
@@ -577,9 +578,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-monte-carlo"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "735e88b2737226db8e20164250e1f36d164415b8afb2694a946294dc489abe0a"
+checksum = "2b53d1ead12d08e7590cd4834a59c4a8998ce40029a72331a9a52e2c9b0c808d"
 dependencies = [
  "aprender",
  "chrono",
@@ -593,9 +594,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-orchestrate"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b6bb882344d035274329841695883b10003e0834c5eac8738898c461e276902"
+checksum = "aa1f44aa4bf85727da0686c79afbdd740fdb63d3ea851070f85eacbd6d654dca"
 dependencies = [
  "anyhow",
  "aprender-build-sha",
@@ -623,6 +624,7 @@ dependencies = [
  "serde",
  "serde-saphyr",
  "serde_json",
+ "sha2 0.10.9",
  "thiserror 2.0.18",
  "tokio",
  "toml 0.9.12+spec-1.1.0",
@@ -634,9 +636,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-present-core"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c45ae48ae1cbc691158fff160f312302bdab7f9f80d90ff27ccafb93c7f51e62"
+checksum = "3a198ad4a3f9096eb42fafa3675b6e7974ddc389486bdea5cb4818ec90194880"
 dependencies = [
  "aprender-contracts",
  "aprender-contracts-macros",
@@ -647,9 +649,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-present-terminal"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "129150e15e3dcd1b368d450ef98616a67965a6de8c90cbe3ed726a064e1f59f3"
+checksum = "c25d4cfa8ea05a0f87ff2abaab5d297bdd4fd4a12b0d38336c5c2dcfe92a253f"
 dependencies = [
  "aprender-build-sha",
  "aprender-present-core",
@@ -663,9 +665,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-profile"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6396e63cb7f426431ffa9766ce8ca101babf83a23b03266eb5c463b3f4c51ad2"
+checksum = "6ea2445d81785b58279e27037aa7e4db54a4bece36faad25d947f46734ab2118"
 dependencies = [
  "addr2line",
  "anyhow",
@@ -707,9 +709,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-profile-core"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "384ef264bbfff87712106eb72810ef3de6a9d8d56361a94899ae6ac00c21db0d"
+checksum = "76a848841bc98b7c20b44367fe9e302f9f0704e50633bbaaaaa0b2ea8a07b1f8"
 dependencies = [
  "hex",
  "serde",
@@ -719,9 +721,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-ptx-debug"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1388e6b8e73ba3681f59874b01b9467e597c7be1349c147872f0f5d66a0ebeb6"
+checksum = "e2e534deacf7174a623f605dde4c801e6fe1bb4c4affaf0216b0aabd1d311275"
 dependencies = [
  "aprender-build-sha",
  "clap",
@@ -730,18 +732,18 @@ dependencies = [
 
 [[package]]
 name = "aprender-quant"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "40dbb7a9e03fb56677fb41af188098f3caeb310e4345fd1cfd15da970c4557c2"
+checksum = "d2e7721c3596b36c95f1c29cd502b7ddd5d754c252e8d858bfe612ac0809afe3"
 dependencies = [
  "half",
 ]
 
 [[package]]
 name = "aprender-rag"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f99cd7c38e6790302293414548889faebed084620b82d417bf9530f7c443ab7"
+checksum = "9b42ca8feb93e6240bb9443dcf9a6f6adb3333fbaa168c609ac759e61f330fd6"
 dependencies = [
  "aprender-common",
  "aprender-compute",
@@ -758,9 +760,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-rag-cli"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7ce30eb0534bcf4195fcec4204a7a19de7aa9a0787b604859230ada943d93527"
+checksum = "a1f205c6798ecab2be7eefe36699c4fd988154cb38baf8c861d24685ca84d473"
 dependencies = [
  "anyhow",
  "aprender-build-sha",
@@ -777,9 +779,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-registry"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50cbc9b0543fdb3bea0be8173134c49a9bebe434692362a963ce0c1a2868faab"
+checksum = "7f2ccd338208ce0873af8e23bad7806664a34dc044961946339aa065fcd8e9cf"
 dependencies = [
  "anyhow",
  "argon2",
@@ -801,11 +803,12 @@ dependencies = [
 
 [[package]]
 name = "aprender-serve"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "454a9b4cc04ef32a78355e88cf2a7447d6541042f0ddf79ccd85f8816f62a56f"
+checksum = "ff8023d54ab87ead38e3f8a041011c0aa9256f85574b08f93cf768d3c2137b94"
 dependencies = [
  "anyhow",
+ "apr-format",
  "aprender-compute",
  "aprender-contracts",
  "aprender-contracts-macros",
@@ -845,9 +848,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-shell"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7c6936b831147e049c7dab8e0fa1f3beb75f2bc9388be6f727b233b3146309f3"
+checksum = "39b8b6cc97d4d1ced2de343e762332a936cd08b919d1277707f3fbcb928a1483"
 dependencies = [
  "aprender-core",
  "clap",
@@ -859,9 +862,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-simulate"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1eef7c8d3de2207d70d7de9b9c867aab057cf0756089938d0e4de39f62010583"
+checksum = "517ded4b4be9a9d8ba0d765738b185255964642a58b3c9942f8365f8b82412dd"
 dependencies = [
  "aprender-build-sha",
  "aprender-contracts",
@@ -881,7 +884,8 @@ dependencies = [
  "serde",
  "serde-saphyr",
  "serde_json",
- "serde_yaml",
+ "serde_norway",
+ "sha2 0.10.9",
  "thiserror 2.0.18",
  "toml 0.8.23",
  "uom",
@@ -891,13 +895,12 @@ dependencies = [
 
 [[package]]
 name = "aprender-test-lib"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "77ef6dbf5d49aa55cab8ce6c4f54ced9b72e3351d6303c3f15eb0f14a34f6914"
+checksum = "16173f140fdc425b175b2929de0d68f4bdd00079248b8ef47c00c0fb919eefe2"
 dependencies = [
  "aprender-legacy-codec",
  "base64 0.22.1",
- "chrono",
  "flate2",
  "futures",
  "js-sys",
@@ -921,9 +924,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-train"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c6eb47b93b0a0acbe711fb665a459e178ac44fe53f931e3b3854f03ef76f6ff4"
+checksum = "362befc417112a8f7b9542dc4a485034d9efb0dbfc62169fc5d1fdbfdf95e162"
 dependencies = [
  "aprender-compute",
  "aprender-contracts",
@@ -954,7 +957,7 @@ dependencies = [
  "serde",
  "serde-saphyr",
  "serde_json",
- "serde_yaml",
+ "serde_norway",
  "sha2 0.10.9",
  "thiserror 2.0.18",
  "toml 0.8.23",
@@ -965,9 +968,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-train-common"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f4c512c36f1be50e08ebb0312267035d048ae789284505fef5c25798531088a"
+checksum = "5c0b052d4e3e7b2ee359996b7e494ec4f38aa476c947bfe0eb91f9232b4da481"
 dependencies = [
  "aprender-viz",
  "clap",
@@ -978,9 +981,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-train-distill"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "54847ae5314e6912f0be7f1ce2ae48e207ed0cc4044a3648d16b5190072cdecb"
+checksum = "64f643efaa59eb79323ca990a4462d98389b5ce869e7fa2a5acb41950f8cc1c4"
 dependencies = [
  "aprender-build-sha",
  "aprender-train",
@@ -998,9 +1001,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-train-lora"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eab4ab0f48764bf8b792ab995a570c20c56d669b1f65e7259f5e7a23ad7db8e3"
+checksum = "2601fb7981e3104826ac8515d045e2401cdc1bd08889c072a583a8ce7bddfd15"
 dependencies = [
  "aprender-build-sha",
  "aprender-train",
@@ -1013,9 +1016,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-tsp"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "01ddabe8b93a659563e953b69546eae85d61ad25020b97961860802a807b6a65"
+checksum = "138e5442c7f3ab2974f8b45a5af62e1f2ede4e5b7149ba9c9c930cb57e0dd6d7"
 dependencies = [
  "aprender",
  "clap",
@@ -1025,9 +1028,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-update"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bbf82c025eb488cea702783bad7bd84b2ac66b0e2de5e0317c5635cf64330133"
+checksum = "91132bf95449ab7caad3fbbf4b5db72d0f5ea7993cab80bd6dd957c10f92ea1c"
 dependencies = [
  "flate2",
  "semver",
@@ -1040,16 +1043,23 @@ dependencies = [
 
 [[package]]
 name = "aprender-viz"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b4fa0ede8ca392cf8bda1c39a68c58a8e56af585f2c45794054cd12622877dcd"
+checksum = "6f42a359f336be9da346a75e4ba2a1fdf02d9f0369db3aabaeaa616912696b36"
 dependencies = [
  "aprender-common",
  "aprender-compute",
+ "aprender-present-core",
+ "arrow-array",
+ "arrow-schema",
  "base64 0.22.1",
+ "bytes",
  "clap",
+ "csv",
+ "flate2",
  "libc",
  "libm",
+ "parquet",
  "png",
  "roxmltree",
  "serde",
@@ -1061,9 +1071,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-zram-adaptive"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1f053a1eab4df3f76b577b46cae6f6bae379082476de881c0540150d6f168799"
+checksum = "e1b099b09904273e7e0c5b10b33871261963fd67105794242937f73808fe6fe6"
 dependencies = [
  "aprender-zram-core",
  "thiserror 2.0.18",
@@ -1071,9 +1081,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-zram-cli"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e8dae26057c7d310daa962b816355a4cb57b08e0cdc6f53524af22174b2dc637"
+checksum = "0f352c76a1b620066d7ed0b358bac4bd20d41961c71ccf39b6ebf0640facc9ec"
 dependencies = [
  "aprender-build-sha",
  "aprender-zram-adaptive",
@@ -1088,9 +1098,9 @@ dependencies = [
 
 [[package]]
 name = "aprender-zram-core"
-version = "0.74.0"
+version = "0.76.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a2b4a2098dedf9f538de2a7922b2b139381fcefd6ce55a6030992e4f2efc55e1"
+checksum = "937ae53307096d3b3ddf4e1e2c2d34e969b8a27e56437da10e76c7e8895690a8"
 dependencies = [
  "thiserror 2.0.18",
 ]
@@ -1433,6 +1443,7 @@ checksum = "edca88bc138befd0323b20752846e6587272d3b03b0343c8ea28a6f819e6e71f"
 dependencies = [
  "async-trait",
  "axum-core",
+ "base64 0.22.1",
  "bytes",
  "futures-util",
  "http",
@@ -1451,8 +1462,10 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "serde_urlencoded",
+ "sha1",
  "sync_wrapper",
  "tokio",
+ "tokio-tungstenite",
  "tower",
  "tower-layer",
  "tower-service",
@@ -1681,10 +1694,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "bytes"
-version = "1.11.1"
+name = "byteorder"
+version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e748733b7cbc798e1434b6ac524f0c1ff2ab456fe201501e6497c8417a4fc33"
+checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
+
+[[package]]
+name = "bytes"
+version = "1.12.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "camino"
@@ -1927,7 +1946,7 @@ version = "3.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "faf9468729b8cbcea668e36183cb69d317348c2e08e994829fb56ebfdfbaac34"
 dependencies = [
- "windows-sys 0.48.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1986,12 +2005,6 @@ dependencies = [
  "cfg-if",
  "wasm-bindgen",
 ]
-
-[[package]]
-name = "const-oid"
-version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c2459377285ad874054d797f3ccebf984978aa39129f6eafde5cdc8315b612f8"
 
 [[package]]
 name = "const-oid"
@@ -2270,6 +2283,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
 dependencies = [
  "hybrid-array",
+ "rand_core 0.10.1",
 ]
 
 [[package]]
@@ -2315,15 +2329,16 @@ dependencies = [
 
 [[package]]
 name = "curve25519-dalek"
-version = "4.1.3"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "97fb8b7c4503de7d6ae7b42ab72a5a59857b4c937ec27a3d4539dba95b5ab2be"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
 dependencies = [
  "cfg-if",
- "cpufeatures 0.2.17",
+ "cpufeatures 0.3.0",
  "curve25519-dalek-derive",
- "digest 0.10.7",
+ "digest 0.11.3",
  "fiat-crypto",
+ "rand_core 0.10.1",
  "rustc_version",
  "subtle",
  "zeroize",
@@ -2390,14 +2405,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "der"
-version = "0.7.10"
+name = "data-encoding"
+version = "2.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7c1832837b905bbfb5101e07cc24c8deddf52f93225eee6ead5f4d63d53ddcb"
-dependencies = [
- "const-oid 0.9.6",
- "zeroize",
-]
+checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
 
 [[package]]
 name = "deranged"
@@ -2441,7 +2452,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
 dependencies = [
  "block-buffer 0.12.1",
- "const-oid 0.10.3",
+ "const-oid",
  "crypto-common 0.2.2",
 ]
 
@@ -2484,7 +2495,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users 0.5.2",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2527,25 +2538,24 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "ed25519"
-version = "2.2.3"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "115531babc129696a58c64a4fef0a8bf9e9698629fb97e9e40767d235cfbcd53"
+checksum = "29fcf32e6c73d1079f83ab4d782de2d81620346a5f38c6237a86a22f8368980a"
 dependencies = [
- "pkcs8",
  "signature",
 ]
 
 [[package]]
 name = "ed25519-dalek"
-version = "2.2.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "70e796c081cee67dc755e1a36a0a172b897fab85fc3f6bc48307991f64e4eca9"
+checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
 dependencies = [
  "curve25519-dalek",
  "ed25519",
- "rand_core 0.6.4",
- "serde",
- "sha2 0.10.9",
+ "rand_core 0.10.1",
+ "sha2 0.11.1",
+ "signature",
  "subtle",
  "zeroize",
 ]
@@ -2613,7 +2623,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2667,9 +2677,9 @@ dependencies = [
 
 [[package]]
 name = "fiat-crypto"
-version = "0.2.9"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
+checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
 name = "filedescriptor"
@@ -3613,7 +3623,7 @@ checksum = "3640c1c38b8e4e43584d8df18be5fc6b0aa314ce6ebf51b53313d4306cca8e46"
 dependencies = [
  "hermit-abi",
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4159,7 +4169,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4549,16 +4559,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
-name = "pkcs8"
-version = "0.10.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f950b2377845cebe5cf8b5165cb3cc1a5e0fa5cfa3e1f7f55707d8fd82e0a7b7"
-dependencies = [
- "der",
- "spki",
-]
-
-[[package]]
 name = "pkg-config"
 version = "0.3.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4885,7 +4885,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5353,7 +5353,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5509,7 +5509,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8050abb251097357e24aff63ba2c52a6309ecb7d23a5474023df960a02694d8"
 dependencies = [
  "annotate-snippets",
- "base64 0.22.1",
+ "base64 0.23.1",
  "encoding_rs_io",
  "granit-parser",
  "nohash-hasher",
@@ -5563,16 +5563,30 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.149"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "83fc039473c5595ace860d8c4fafa220ff474b3fc6bfdb4293327f1a37e94d86"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
+ "foldhash 0.2.0",
  "indexmap",
  "itoa",
  "memchr",
  "serde",
  "serde_core",
  "zmij",
+]
+
+[[package]]
+name = "serde_norway"
+version = "0.9.42"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e408f29489b5fd500fab51ff1484fc859bb655f32c671f307dcd733b72e8168c"
+dependencies = [
+ "indexmap",
+ "itoa",
+ "ryu",
+ "serde",
+ "unsafe-libyaml-norway",
 ]
 
 [[package]]
@@ -5627,6 +5641,17 @@ dependencies = [
  "ryu",
  "serde",
  "unsafe-libyaml",
+]
+
+[[package]]
+name = "sha1"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.2.17",
+ "digest 0.10.7",
 ]
 
 [[package]]
@@ -5699,11 +5724,11 @@ dependencies = [
 
 [[package]]
 name = "signature"
-version = "2.2.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
+checksum = "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
 dependencies = [
- "rand_core 0.6.4",
+ "rand_core 0.10.1",
 ]
 
 [[package]]
@@ -5765,16 +5790,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eda41003dc44290527a59b13432d4a0379379fa074b70174882adfbdfd917844"
 dependencies = [
  "bitflags 2.11.0",
-]
-
-[[package]]
-name = "spki"
-version = "0.7.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d91ed6c858b01f942cd56b37a94b3e0a1798290327d1236e4d9cf4eaca44d29d"
-dependencies = [
- "base64ct",
- "der",
 ]
 
 [[package]]
@@ -5966,7 +5981,7 @@ dependencies = [
  "getrandom 0.4.2",
  "once_cell",
  "rustix 1.1.4",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5985,7 +6000,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874"
 dependencies = [
  "rustix 1.1.4",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6168,6 +6183,18 @@ dependencies = [
  "futures-core",
  "pin-project-lite",
  "tokio",
+]
+
+[[package]]
+name = "tokio-tungstenite"
+version = "0.24.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "edc5f74e248dc973e0dbb7b74c7e0d6fcc301c694ff50049504004ef4d0cdcd9"
+dependencies = [
+ "futures-util",
+ "log",
+ "tokio",
+ "tungstenite",
 ]
 
 [[package]]
@@ -6458,6 +6485,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
+name = "tungstenite"
+version = "0.24.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "18e5b8366ee7a95b16d32197d0b2604b43a0be89dc5fac9f8e96ccafbaedda8a"
+dependencies = [
+ "byteorder",
+ "bytes",
+ "data-encoding",
+ "http",
+ "httparse",
+ "log",
+ "rand 0.8.8",
+ "sha1",
+ "thiserror 1.0.69",
+ "utf-8",
+]
+
+[[package]]
 name = "twox-hash"
 version = "2.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6549,6 +6594,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "673aac59facbab8a9007c7f6108d11f63b603f7cabff99fabf650fea5c32b861"
 
 [[package]]
+name = "unsafe-libyaml-norway"
+version = "0.2.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b39abd59bf32521c7f2301b52d05a6a2c975b6003521cbd0c6dc1582f0a22104"
+
+[[package]]
 name = "untrusted"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6617,6 +6668,12 @@ name = "urlencoding"
 version = "2.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "daf8dba3b7eb870caf1ddeed7bc9d2a049f3cfdfae7cb521b087cc33ae4c49da"
+
+[[package]]
+name = "utf-8"
+version = "0.7.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "09cc8ee72d2a9becf2f2febe0205bbed8fc6615b7cb429ad062dc7b7ddd036a9"
 
 [[package]]
 name = "utf8-zero"
@@ -7101,7 +7158,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.48.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7569,12 +7626,13 @@ dependencies = [
 
 [[package]]
 name = "x25519-dalek"
-version = "2.0.1"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c7e468321c81fb07fa7f4c636c3972b9100f0346e5b6a9f2bd0603a52f7ed277"
+checksum = "e7e8131a03190127fb2263afc72b322ecadae46b6ff8c6f399ff5d02f5559af6"
 dependencies = [
  "curve25519-dalek",
- "rand_core 0.6.4",
+ "getrandom 0.4.2",
+ "rand_core 0.10.1",
 ]
 
 [[package]]

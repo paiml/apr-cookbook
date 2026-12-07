@@ -39,14 +39,14 @@ concurrency:
 
 jobs:
   # #441: lint + test + security run in the fleet's reusable sovereign-ci workflow, pinned by
-  # sha as apex pins it (a moving `@main` is not auditable). It runs every job inside the
+  # sha (a moving `@main` is not auditable). It runs every job inside the
   # sovereign-ci image on the self-hosted clean-room pool, with the EACCES self-heal and
   # sccache. Its checks are prefixed `ci / ...`, so its own `gate` job cannot collide with the
   # top-level `gate` below. Scope: lib + tests, never the 1670 examples. NOTE: sovereign-ci's
-  # clippy adds `-A unused-variables` and falls back to `-p <repo>` at default features; that is
+  # clippy adds `-A unused-variables` and fails closed (no narrower retry); that is
   # inherited from the fleet workflow, not a local choice.
   ci:
-    uses: paiml/.github/.github/workflows/sovereign-ci.yml@69482db7821ce792c2137077da24695bb7a0fbea # main @ 2026-09-21, as apex
+    uses: paiml/.github/.github/workflows/sovereign-ci.yml@581d492c7f92481c02963129eea8946df5c0f392 # main @ 2026-11-27
     with:
       repo: apr-cookbook
       clippy_args: '--lib --tests --all-features'
@@ -55,6 +55,8 @@ jobs:
       # unit tests are NOT dropped (quorum round 1 read only this file and assumed they were).
       test_args: '--tests --all-features'
       coverage_on: tag
+      # Keep the live-DB advisory scan: any advisory on the lockfile is red, on every event.
+      advisories_diff_only: false
     secrets: inherit
 
   # Lean gate: builds the ProvableContracts Lake project under `lean/` (toolchain pinned in
@@ -77,7 +79,12 @@ jobs:
           if [ "$WORK_ROOT" != "$(dirname "${RUNNER_TEMP:-/dev/null}")" ] || [ ! -d "$WORK_ROOT" ]; then
             WORK_ROOT="$(dirname "$GITHUB_WORKSPACE")"
           fi
-          chown -R 1000:1000 "$WORK_ROOT" 2>/dev/null || true
+          # The runner uid differs per host: read it from /__e (the runner's own externals mount).
+          OWNER_UG="$(stat -c '%u:%g' /__e)" || OWNER_UG=""
+          case "$OWNER_UG" in
+            ''|0:*) echo "::error::cannot name the runner user from /__e ('$OWNER_UG')"; exit 1 ;;
+          esac
+          chown -R "$OWNER_UG" "$WORK_ROOT" 2>/dev/null || true
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           persist-credentials: false
@@ -107,7 +114,12 @@ jobs:
           if [ "$WORK_ROOT" != "$(dirname "${RUNNER_TEMP:-/dev/null}")" ] || [ ! -d "$WORK_ROOT" ]; then
             WORK_ROOT="$(dirname "$GITHUB_WORKSPACE")"
           fi
-          chown -R 1000:1000 "$WORK_ROOT" 2>/dev/null || true
+          # The runner uid differs per host: read it from /__e (the runner's own externals mount).
+          OWNER_UG="$(stat -c '%u:%g' /__e)" || OWNER_UG=""
+          case "$OWNER_UG" in
+            ''|0:*) echo "::error::cannot name the runner user from /__e ('$OWNER_UG')"; exit 1 ;;
+          esac
+          chown -R "$OWNER_UG" "$WORK_ROOT" 2>/dev/null || true
 
   # Kani gate: X64 only, because the pool includes ARM64 (gx10) and this Kani release's
   # aarch64-Linux support is unproven. Kani installs into the ephemeral job container, never
@@ -126,7 +138,12 @@ jobs:
           if [ "$WORK_ROOT" != "$(dirname "${RUNNER_TEMP:-/dev/null}")" ] || [ ! -d "$WORK_ROOT" ]; then
             WORK_ROOT="$(dirname "$GITHUB_WORKSPACE")"
           fi
-          chown -R 1000:1000 "$WORK_ROOT" 2>/dev/null || true
+          # The runner uid differs per host: read it from /__e (the runner's own externals mount).
+          OWNER_UG="$(stat -c '%u:%g' /__e)" || OWNER_UG=""
+          case "$OWNER_UG" in
+            ''|0:*) echo "::error::cannot name the runner user from /__e ('$OWNER_UG')"; exit 1 ;;
+          esac
+          chown -R "$OWNER_UG" "$WORK_ROOT" 2>/dev/null || true
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           persist-credentials: false
@@ -150,7 +167,12 @@ jobs:
           if [ "$WORK_ROOT" != "$(dirname "${RUNNER_TEMP:-/dev/null}")" ] || [ ! -d "$WORK_ROOT" ]; then
             WORK_ROOT="$(dirname "$GITHUB_WORKSPACE")"
           fi
-          chown -R 1000:1000 "$WORK_ROOT" 2>/dev/null || true
+          # The runner uid differs per host: read it from /__e (the runner's own externals mount).
+          OWNER_UG="$(stat -c '%u:%g' /__e)" || OWNER_UG=""
+          case "$OWNER_UG" in
+            ''|0:*) echo "::error::cannot name the runner user from /__e ('$OWNER_UG')"; exit 1 ;;
+          esac
+          chown -R "$OWNER_UG" "$WORK_ROOT" 2>/dev/null || true
 
   # The org ruleset requires a context literally named `gate`; it aggregates the three gates
   # and refuses to pass on a shrunken denominator.
