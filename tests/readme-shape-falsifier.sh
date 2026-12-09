@@ -23,8 +23,8 @@ expect() {
     out=$(pv-readme --check --readme "$file" --contracts contracts 2>&1)
     got=$?
     if [ "$got" -ne "$want" ]; then
-        echo "FAIL  $label: exit $got, want $want"
-        echo "$out" | head -n 5
+        echo "FAIL  $label: exit $got, want $want" >&2
+        echo "$out" | head -n 5 >&2
         failed=$((failed + 1))
         return
     fi
@@ -32,8 +32,8 @@ expect() {
         case $out in
             *"$needle"*) ;;
             *)
-                echo "FAIL  $label: exit $got but the message does not name '$needle'"
-                echo "$out" | head -n 5
+                echo "FAIL  $label: exit $got but the message does not name '$needle'" >&2
+                echo "$out" | head -n 5 >&2
                 failed=$((failed + 1))
                 return
                 ;;

@@ -11,7 +11,7 @@ SHELL := /bin/bash
 # - make test:      comprehensive (500 property test cases)
 # Override with: PROPTEST_CASES=n make <target>
 
-.PHONY: all validate quick-validate release clean help
+.PHONY: all validate quick-validate release clean help gate
 .PHONY: format format-check lint lint-check check test test-fast test-quick test-doc test-property
 .PHONY: quality-gate audit docs build install examples
 .PHONY: docs-validate cli-parity variant-coverage contracts-lint contract-grade format-coverage citation-check lean-build
@@ -28,6 +28,14 @@ MAKEFLAGS += -j$(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || ech
 # for speed, fall back to `cargo run` so CI works without a prior install step.
 # Override: `make PV=~/my/pv docs-validate` to use a custom binary.
 PV ?= $(shell command -v pv 2>/dev/null || echo "cargo run -q -p aprender-contracts-cli --manifest-path ../aprender/Cargo.toml --bin pv --")
+
+# Single LAB gate target (DEVOPS-LOOP-001-20261209-01): bashrs verification + POSIX sh falsifier test
+# (which runs tests/readme-shape-falsifier.sh once on the live README.md plus fixture/workflow checks).
+gate: ## Run readme-shape LAB gate (bashrs + POSIX sh falsifier suite)
+	@command -v bashrs >/dev/null 2>&1 || { echo "NO-GO make gate: bashrs is not installed" >&2; exit 2; }
+	@bashrs lint --level error tests/readme-shape-falsifier.sh tests/readme-shape-falsifier_test.sh
+	@sh -n tests/readme-shape-falsifier.sh tests/readme-shape-falsifier_test.sh
+	@sh tests/readme-shape-falsifier_test.sh
 
 # Default target
 all: validate build

@@ -17,11 +17,11 @@ permissions:
 jobs:
   readme-shape:
     name: readme-shape falsifier (LAB)
-    runs-on: [self-hosted, Linux, clean-room]
+    runs-on: [self-hosted, Linux, X64, clean-room, intel]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Run readme-shape falsifier
-        run: sh tests/readme-shape-falsifier.sh
+        run: make gate
