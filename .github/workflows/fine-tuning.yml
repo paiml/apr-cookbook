@@ -54,16 +54,31 @@ jobs:
 
       - name: Verify contracts are valid YAML
         run: |
-          # Early syntax check only. Fails on a contract yq cannot parse, a contract holding
-          # more than one YAML document, or a glob that matches nothing. What the contracts
-          # must mean is checked by tests/contracts.rs (every_finetune_stub_parses) in the gate.
+          # Early syntax check only. Fails on a contract yq cannot parse, a contract with a
+          # document after its first content (yq lists every document after the first content,
+          # even an empty one, but omits empty documents before it), or a glob that matches
+          # nothing. What the contracts must mean is checked by tests/contracts.rs
+          # (every_finetune_stub_parses) in the gate.
+          RUNNER_TEMP="${RUNNER_TEMP-}"
           yq_bin="$RUNNER_TEMP/bin/yq"
           shopt -s nullglob
           files=(contracts/finetune-*.yaml)
-          [ "${#files[@]}" -gt 0 ] || { echo "No contracts/finetune-*.yaml files found"; exit 1; }
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No contracts/finetune-*.yaml files found"
+            exit 1
+          fi
           for f in "${files[@]}"; do
-            "$yq_bin" '.' "$f" >/dev/null || { echo "Invalid YAML: $f"; exit 1; }
-            docs=$("$yq_bin" 'document_index' "$f") || { echo "Invalid YAML: $f"; exit 1; }
-            [ "$(printf '%s\n' "$docs" | wc -l)" -le 1 ] || { echo "Invalid YAML: $f"; exit 1; }
+            if ! "$yq_bin" '.' "$f" >/dev/null; then
+              echo "Invalid YAML: $f"
+              exit 1
+            fi
+            if ! "$yq_bin" 'document_index' "$f" >/dev/null; then
+              echo "Invalid YAML: $f"
+              exit 1
+            fi
+            if "$yq_bin" 'document_index' "$f" | sed -n '2p' | grep -q .; then
+              echo "Invalid YAML: $f"
+              exit 1
+            fi
           done
           echo "All ${#files[@]} contracts parse cleanly"
