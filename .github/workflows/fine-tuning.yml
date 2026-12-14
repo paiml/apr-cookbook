@@ -54,34 +54,16 @@ jobs:
 
       - name: Verify contracts are valid YAML
         run: |
-          # Replaces yaml.safe_load. Each rule below rejects one class of input that safe_load rejected:
-          #   - non-UTF-8 bytes anywhere, comments included (iconv);
-          #   - syntax errors and a stream of more than one document (yq);
-          #   - tags outside the core set, on keys and values alike ("..." visits keys);
-          #   - an explicit core tag whose node kind or value does not match that type (rules).
+          # Early syntax check only. Fails on a contract yq cannot parse, a contract holding
+          # more than one YAML document, or a glob that matches nothing. What the contracts
+          # must mean is checked by tests/contracts.rs (every_finetune_stub_parses) in the gate.
           yq_bin="$RUNNER_TEMP/bin/yq"
-          rules='
-            ([... | select(
-                ((tag == "!!map" or tag == "!!set") and kind != "map")
-                or ((tag == "!!seq" or tag == "!!omap" or tag == "!!pairs") and kind != "seq")
-                or ((tag == "!!str" or tag == "!!int" or tag == "!!float" or tag == "!!bool" or tag == "!!timestamp" or tag == "!!binary" or tag == "!!null") and kind != "scalar")
-              )] | length)
-            + ([... | select(kind == "scalar") | select(
-                (tag == "!!int" and (tostring | sub("_", "") | test("^[-+]?(0b[01]+|0x[0-9a-fA-F]+|0o?[0-7]+|0|[1-9][0-9]*|[1-9][0-9]*(:[0-5]?[0-9])+)$") | not))
-                or (tag == "!!float" and (tostring | sub("_", "") | test("(?i)^[-+]?(\\.inf|\\.nan|inf|nan|infinity|[0-9]+(:[0-5]?[0-9])+\\.[0-9]*|([0-9]+\\.?[0-9]*|\\.[0-9]+)(e[-+]?[0-9]+)?)$") | not))
-                or (tag == "!!bool" and (tostring | test("(?i)^(yes|no|true|false|on|off)$") | not))
-                or (((tag == "!!timestamp" and style != "") or (style == "" and (tostring | test("^(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:[Tt]|[ \\t]+)[0-9]{1,2}:[0-9]{2}:[0-9]{2})")))) and ((tostring | test("^(?:[0-9]{4}-(?:0?[13578]|1[02])-(?:0?[1-9]|[12][0-9]|3[01])|[0-9]{4}-(?:0?[469]|11)-(?:0?[1-9]|[12][0-9]|30)|[0-9]{4}-0?2-(?:0?[1-9]|1[0-9]|2[0-8])|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-0?2-29)(?:(?:[Tt]|[ \\t]+)(?:[01]?[0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]*)?(?:[ \\t]*(?:Z|[-+](?:[01]?[0-9]|2[0-2])(?::[0-9]{2})?|[-+]23(?::[0-5][0-9])?))?)?$") | not) or (tostring | test("^0000-"))))
-              )] | length)
-            + ([... | select(kind == "scalar" and tag == "!!binary") | tostring | sub("[^A-Za-z0-9+/=]", "") | select(test("^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{4}|[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$") | not)] | length)
-            + ([... | select(kind == "map" or kind == "seq") | .[] | select(kind == "scalar" and tag == "!!merge")] | length)
-            + ([... | select(kind == "seq" and (tag == "!!omap" or tag == "!!pairs")) | .[] | select(kind != "map" or (keys | length) != 1)] | length)
-            + ([... | select(kind == "map") | keys | .[] | select(kind != "scalar")] | length)
-          '
-          for f in contracts/finetune-*.yaml; do
-            iconv -f utf-8 -t utf-8 "$f" >/dev/null || { echo "Invalid YAML: $f"; exit 1; }
+          shopt -s nullglob
+          files=(contracts/finetune-*.yaml)
+          [ "${#files[@]}" -gt 0 ] || { echo "No contracts/finetune-*.yaml files found"; exit 1; }
+          for f in "${files[@]}"; do
             "$yq_bin" '.' "$f" >/dev/null || { echo "Invalid YAML: $f"; exit 1; }
-            [ "$("$yq_bin" 'document_index' "$f" | wc -l)" -le 1 ] || { echo "Invalid YAML: $f"; exit 1; }
-            [ "$("$yq_bin" '[... | tag | select(test("^(!!(map|seq|str|int|float|bool|null|timestamp|binary|merge|set|omap|pairs)|)$") | not)] | length' "$f")" = 0 ] || { echo "Invalid YAML: $f"; exit 1; }
-            [ "$("$yq_bin" "$rules" "$f")" = 0 ] || { echo "Invalid YAML: $f"; exit 1; }
+            docs=$("$yq_bin" 'document_index' "$f") || { echo "Invalid YAML: $f"; exit 1; }
+            [ "$(printf '%s\n' "$docs" | wc -l)" -le 1 ] || { echo "Invalid YAML: $f"; exit 1; }
           done
-          echo "All $(ls contracts/finetune-*.yaml | wc -l) contracts parse cleanly"
+          echo "All ${#files[@]} contracts parse cleanly"
