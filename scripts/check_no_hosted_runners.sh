@@ -37,7 +37,7 @@ refuse_file() { echo "FAIL  ${1##*/}: $2: refused, not read" >&2; }
 
 scan_yaml() {
     local rc=0
-    local awkp='{ sub(/\r$/, ""); match($0, /^[ \t]*/); ind = RLENGTH } blk >= 0 { if ($0 ~ /^[ \t]*$/ || ind > blk) next; blk = -1 } /^[ \t]*---([ \t]+[^ \t]|[^ \t-])/ { exit 1 } /^[ \t]*---/ { ndoc++; if (ndoc > 1) exit 2 } /^[ \t]*%TAG([ \t]|$)/ { exit 1 } index($0, "!") { s = $0; gsub(/"([^"\\]|\\.)*"/, "", s); gsub(q "([^" q "]|" q q ")*" q, "", s); sub(/(^|[ \t])#.*/, "", s); if (s ~ /(^|[?:[{,-])[ \t]*(&[^ \t]+[ \t]+)?!(!|<)/) exit 1 } /^[ \t]*(-[ \t]+([^#: \t][^:#]*:[ \t]+)?|[^#: \t][^:#]*:[ \t]+)[|>][0-9+-]*([ \t]+(#.*)?)?$/ { blk = ind }'
+    local awkp='{ sub(/\r$/, ""); match($0, /^[ \t]*/); ind = RLENGTH } blk >= 0 { if ($0 ~ /^[ \t]*$/ || ind > blk) next; blk = -1 } /^[ \t]*---([ \t]+[^ \t]|[^ \t-])/ { exit 1 } /^[ \t]*---/ { ndoc++; if (ndoc > 1) exit 2 } /^[ \t]*%TAG([ \t]|$)/ { exit 1 } index($0, "!") { s = $0; gsub(/"([^"\\]|\\.)*"/, "", s); gsub(q "([^" q "]|" q q ")*" q, "", s); sub(/(^|[ \t])#.*/, "", s); gsub(/\$\{\{[^}]*\}\}/, "", s); if (s ~ /(^|[?:[{,-])[ \t]*(&[^ \t]+[ \t]+)?!(!|<)/) exit 1 } /^[ \t]*(-[ \t]+([^#: \t][^:#]*:[ \t]+)?|[^#: \t][^:#]*:[ \t]+)[|>][0-9+-]*([ \t]+(#.*)?)?$/ { blk = ind }'
     if LC_ALL=C awk -v q="'" -v blk=-1 "$awkp" "$1"; then
         return 0
     else
@@ -49,7 +49,7 @@ scan_yaml() {
 
 hosted_jobs() { # prints "<file> <job>" for every job whose runs-on names a hosted image
     local f fail=0 tmp readable yq_bad bool_bad
-    local yq_chk='([.. | tag | select(. != "!!map" and . != "!!str" and . != "!!seq" and . != "!!bool" and . != "!!int" and . != "!!float" and . != "!!null")] | length) + ([.. | select(tag == "!!map") | keys | .[] | select(tag != "!!str")] | length) + ([.. | select(tag == "!!map") | select((keys | length) != (keys | unique | length))] | length) + (([.. | anchor | select(. != "")] + [.. | select(tag == "!!map") | keys | .[] | anchor | select(. != "")]) | length - (unique | length))'
+    local yq_chk='([.. | select(kind != "alias") | tag | select(. != "!!map" and . != "!!str" and . != "!!seq" and . != "!!bool" and . != "!!int" and . != "!!float" and . != "!!null")] | length) + ([.. | select(tag == "!!map") | keys | .[] | select(tag != "!!str")] | length) + ([.. | select(tag == "!!map") | select((keys | length) != (keys | unique | length))] | length) + (([.. | anchor | select(. != "")] + [.. | select(tag == "!!map") | keys | .[] | anchor | select(. != "")]) | length - (unique | length))'
     local bool_q="[.. | select(tag == \"!!bool\") | select(. != \"true\" and . != \"false\" and . != \"True\" and . != \"False\" and . != \"TRUE\" and . != \"FALSE\")] | length"
     local raw_re='\xC2\x85|\xE2\x80[\xA8\xA9]|\r(?!$)|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]'
     tmp=$(mktemp -d)

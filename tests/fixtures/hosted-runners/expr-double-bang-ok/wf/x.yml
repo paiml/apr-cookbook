@@ -1,0 +1,4 @@
+jobs:
+  a:
+    if: ${{ !!inputs.flag }}
+    runs-on: [self-hosted]

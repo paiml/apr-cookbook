@@ -1,0 +1,4 @@
+x-r: &r [ubuntu-latest]
+jobs:
+  a:
+    runs-on: *r
