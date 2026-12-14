@@ -35,11 +35,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install yq (job-local, arch-aware; no sudo on a shared runner, #441)
+      - name: Install yq (pinned v4.52.2 by sha256, arch-aware; job-local, no sudo on a shared runner, #441)
         run: |
-          case "$(uname -m)" in x86_64) a=amd64 ;; aarch64|arm64) a=arm64 ;; *) echo "unsupported arch $(uname -m)"; exit 1 ;; esac
+          case "$(uname -m)" in
+            x86_64) a=amd64 s=a74bd266990339e0c48a2103534aef692abf99f19390d12c2b0ce6830385c459 ;;
+            aarch64|arm64) a=arm64 s=c82856ac30da522f50dcdd4f53065487b5a2927e9b87ff637956900986f1f7c2 ;;
+            *) echo "unsupported arch $(uname -m)"; exit 1 ;;
+          esac
           mkdir -p "$RUNNER_TEMP/bin"
-          curl -fsSL -o "$RUNNER_TEMP/bin/yq" "https://github.com/mikefarah/yq/releases/latest/download/yq_linux_${a}"
+          curl -fsSL -o "$RUNNER_TEMP/bin/yq" "https://github.com/mikefarah/yq/releases/download/v4.52.2/yq_linux_${a}"
+          printf '%s  %s\n' "$s" "$RUNNER_TEMP/bin/yq" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/bin/yq"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/bin/yq" --version
@@ -49,7 +54,42 @@ jobs:
 
       - name: Verify contracts are valid YAML
         run: |
-          for f in contracts/finetune-*.yaml; do
-            python3 -c "import yaml; yaml.safe_load(open('$f'))" || { echo "Invalid YAML: $f"; exit 1; }
+          # Early syntax check. For each contracts/finetune-*.yaml, yq parses the file with '.', then
+          # yq document_index prints one line per document, from the first document with content onward.
+          # The step fails when a parse fails, when document_index prints more than one line (a document
+          # follows the first content), and when the glob matches no file.
+          # mktemp creates one temp file under RUNNER_TEMP before the loop, and each document_index output
+          # is written to it. The yq exit status is checked before the file is read, and the read's status
+          # is checked too. A trap removes the temp file when the step exits.
+          RUNNER_TEMP="${RUNNER_TEMP-}"
+          yq_bin="$RUNNER_TEMP/bin/yq"
+          shopt -s nullglob
+          files=(contracts/finetune-*.yaml)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No contracts/finetune-*.yaml files found"
+            exit 1
+          fi
+          if ! docs_file="$(mktemp "$RUNNER_TEMP/document_index.XXXXXX")"; then
+            echo "Cannot create a temp file under RUNNER_TEMP"
+            exit 1
+          fi
+          trap 'rm -f "$docs_file"' EXIT
+          for f in "${files[@]}"; do
+            if ! "$yq_bin" '.' "$f" >/dev/null; then
+              echo "Invalid YAML: $f"
+              exit 1
+            fi
+            if ! "$yq_bin" 'document_index' "$f" >"$docs_file"; then
+              echo "Invalid YAML: $f"
+              exit 1
+            fi
+            if ! mapfile -t docs <"$docs_file"; then
+              echo "Invalid YAML: $f"
+              exit 1
+            fi
+            if [ "${#docs[@]}" -gt 1 ]; then
+              echo "Invalid YAML: $f"
+              exit 1
+            fi
           done
-          echo "All $(ls contracts/finetune-*.yaml | wc -l) contracts parse cleanly"
+          echo "All ${#files[@]} contracts parse cleanly"
