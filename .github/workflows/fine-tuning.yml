@@ -50,6 +50,12 @@ jobs:
       - name: Verify contracts are valid YAML
         run: |
           for f in contracts/finetune-*.yaml; do
-            python3 -c "import yaml; yaml.safe_load(open('$f'))" || { echo "Invalid YAML: $f"; exit 1; }
+            # yq (installed above) must parse the file as one document whose tags are
+            # all core YAML types. yaml.safe_load rejected multi-document streams and
+            # custom tags (!foo, !!python/...), so this check rejects them too.
+            yq_bin="$RUNNER_TEMP/bin/yq"
+            "$yq_bin" '.' "$f" >/dev/null || { echo "Invalid YAML: $f"; exit 1; }
+            [ "$("$yq_bin" 'document_index' "$f" | wc -l)" -le 1 ] || { echo "Invalid YAML: $f"; exit 1; }
+            [ "$("$yq_bin" '[.. | tag | select(test("^(!!(map|seq|str|int|float|bool|null|timestamp|binary|merge|set|omap|pairs)|)$") | not)] | length' "$f")" = 0 ] || { echo "Invalid YAML: $f"; exit 1; }
           done
           echo "All $(ls contracts/finetune-*.yaml | wc -l) contracts parse cleanly"
