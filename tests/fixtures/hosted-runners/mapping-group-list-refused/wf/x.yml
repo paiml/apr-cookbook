@@ -1,0 +1,5 @@
+jobs:
+  a:
+    runs-on:
+      group: [ubuntu-latest]
+      labels: self-hosted

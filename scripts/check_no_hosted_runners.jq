@@ -8,11 +8,12 @@ def expand($mx):
   if type != "string" then {u: true, items: []}
   elif (contains("${{") | not) then {u: false, items: [.]}
   elif test(exprre) then
-    (capture(exprre).k) as $k | ($mx[$k]) as $v
-    | if ($mx | has("include")) then {u: true, items: []}
-      elif ($v | type) == "array" and ($v | all(type == "string" or type == "array"))
-         and ([$v[] | if type == "array" then .[] else . end] | all(leafok))
-      then {u: false, items: [$v[] | if type == "array" then .[] else . end]}
+    (capture(exprre).k | ascii_downcase) as $k
+    | [$mx | to_entries[] | select((.key | ascii_downcase) == $k) | .value] as $hits
+    | if any($mx | keys[]; ascii_downcase == "include") or ($hits | length) != 1 then {u: true, items: []}
+      elif ($hits[0] | type) == "array" and ($hits[0] | all(type == "string" or type == "array"))
+         and ([$hits[0][] | if type == "array" then .[] else . end] | all(leafok))
+      then {u: false, items: [$hits[0][] | if type == "array" then .[] else . end]}
       else {u: true, items: []} end
   else {u: true, items: []} end;
 (if length != 1 then error("one YAML document per workflow file") else .[0] end)
@@ -25,9 +26,9 @@ def expand($mx):
 | (if ($strat.matrix | type) == "object" then $strat.matrix else {} end) as $mx
 | ($j["runs-on"]) as $ro
 | (if ($ro | type) == "object" then
-     {ok: ((($ro | keys) - ["group", "labels"]) | length == 0),
-      labels: ((($ro.labels // []) | if type == "array" then . else [.] end)
-               + (if ($ro.group | type) == "string" then [$ro.group] else [] end))}
+     {ok: (((($ro | keys) - ["group", "labels"]) | length == 0) and ($ro.group == null or ($ro.group | type) == "string")),
+      labels: ((if $ro.labels == null then [] elif ($ro.labels | type) == "array" then $ro.labels else [$ro.labels] end)
+               + (if $ro.group == null then [] else [$ro.group] end))}
    elif ($ro | type) == "array" then {ok: true, labels: $ro}
    elif ($ro | type) == "string" then {ok: true, labels: [$ro]}
    else {ok: true, labels: []} end) as $s

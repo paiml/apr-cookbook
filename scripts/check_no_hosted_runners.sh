@@ -35,23 +35,27 @@ readonly JQ_HOSTED_RULES="$here/check_no_hosted_runners.jq"
 
 refuse_file() { echo "FAIL  ${1##*/}: $2: refused, not read" >&2; }
 
+scan_yaml() {
+    local rc=0
+    local awkp='{ sub(/\r$/, ""); match($0, /^[ \t]*/); ind = RLENGTH } blk >= 0 { if ($0 ~ /^[ \t]*$/ || ind > blk) next; blk = -1 } /^[ \t]*---([ \t]+[^ \t]|[^ \t-])/ { exit 1 } /^[ \t]*---/ { ndoc++; if (ndoc > 1) exit 2 } /^[ \t]*%TAG([ \t]|$)/ { exit 1 } index($0, "!") { s = $0; gsub(/"([^"\\]|\\.)*"/, "", s); gsub(q "([^" q "]|" q q ")*" q, "", s); sub(/(^|[ \t])#.*/, "", s); if (s ~ /(^|[?:[{,-])[ \t]*(&[^ \t]+[ \t]+)?!(!|<)/) exit 1 } /^[ \t]*(-[ \t]+([^#: \t][^:#]*:[ \t]+)?|[^#: \t][^:#]*:[ \t]+)[|>][0-9+-]*([ \t]+(#.*)?)?$/ { blk = ind }'
+    if LC_ALL=C awk -v q="'" -v blk=-1 "$awkp" "$1"; then
+        return 0
+    else
+        rc=$?
+        if [ "$rc" -eq 2 ]; then refuse_file "$1" "more than one YAML document"; else refuse_file "$1" "disallowed tag, %TAG, or doc-marker content"; fi
+        return 1
+    fi
+}
+
 hosted_jobs() { # prints "<file> <job>" for every job whose runs-on names a hosted image
-    local f fail=0 tmp readable ndoc yq_bad bool_bad
-    local yq_chk='([.. | tag | select(. != "!!map" and . != "!!str" and . != "!!seq" and . != "!!bool" and . != "!!int" and . != "!!float" and . != "!!null")] | length) + ([.. | select(tag == "!!map") | keys | .[] | select(tag != "!!str")] | length) + ([.. | select(tag == "!!map") | select((keys | length) != (keys | unique | length))] | length)'
+    local f fail=0 tmp readable yq_bad bool_bad
+    local yq_chk='([.. | tag | select(. != "!!map" and . != "!!str" and . != "!!seq" and . != "!!bool" and . != "!!int" and . != "!!float" and . != "!!null")] | length) + ([.. | select(tag == "!!map") | keys | .[] | select(tag != "!!str")] | length) + ([.. | select(tag == "!!map") | select((keys | length) != (keys | unique | length))] | length) + (([.. | anchor | select(. != "")] + [.. | select(tag == "!!map") | keys | .[] | anchor | select(. != "")]) | length - (unique | length))'
     local bool_q="[.. | select(tag == \"!!bool\") | select(. != \"true\" and . != \"false\" and . != \"True\" and . != \"False\" and . != \"TRUE\" and . != \"FALSE\")] | length"
-    local raw_re='%TAG|!(!|<)|\xC2\x85|\xE2\x80[\xA8\xA9]|\r(?!$)|^[ \t]*---(?:[ \t]+[^ \t\r]|[^ \t\r-])|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]'
-    local mark_re='^[ \t]*---'
-    local anchor_re='[&][A-Za-z0-9_.-]+'
+    local raw_re='\xC2\x85|\xE2\x80[\xA8\xA9]|\r(?!$)|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]'
     tmp=$(mktemp -d)
     while IFS= read -r f; do
-        if LC_ALL=C grep -q -P "$raw_re" "$f"; then refuse_file "$f" "disallowed tag, %TAG, line-separator, doc-marker content, or control char"; fail=1; continue; fi
-        LC_ALL=C grep -c -P "$mark_re" "$f" > "$tmp/ndoc" 2> /dev/null || true
-        IFS= read -r ndoc < "$tmp/ndoc" || ndoc=0
-        if [ "${ndoc:-0}" -gt 1 ]; then refuse_file "$f" "more than one YAML document"; fail=1; continue; fi
-        LC_ALL=C grep -oE "$anchor_re" "$f" > "$tmp/anchors" || true
-        sort -o "$tmp/anchors" "$tmp/anchors"
-        uniq -d "$tmp/anchors" > "$tmp/dups" || true
-        if [ -s "$tmp/dups" ]; then refuse_file "$f" "a YAML anchor is defined twice"; fail=1; continue; fi
+        if LC_ALL=C grep -q -P "$raw_re" "$f"; then refuse_file "$f" "disallowed line-separator or control char"; fail=1; continue; fi
+        if ! scan_yaml "$f"; then fail=1; continue; fi
         readable=1
         yq --yaml-fix-merge-anchor-to-spec=true -o json '.' "$f" > "$tmp/spec" 2> /dev/null || readable=0
         yq -o json '.' "$f" > "$tmp/plain" 2> /dev/null || readable=0
@@ -80,6 +84,9 @@ check() {
     fi
     if ! command -v jq > /dev/null 2>&1; then
         echo "ENV: jq missing" >&2; return 2
+    fi
+    if ! printf 'x\n' | grep -q -P '^x$' 2> /dev/null; then
+        echo "ENV: grep -P required" >&2; return 2
     fi
     if [ ! -d "$WF_DIR" ]; then
         echo "ENV: workflow dir $WF_DIR does not exist" >&2; return 2
@@ -166,13 +173,15 @@ self_test() {
     printf 'jobs:\n  odd:\n    runs-on:\n      image: whatever\n' > "$wf/x.yml"
     row "MUST-RED: a mapping runs-on with an unknown key is refused as unverifiable" 1 "$wf" "$base"
     fix="$here/../tests/fixtures/hosted-runners"
-    if [ -d "$fix" ]; then
+    if [ ! -d "$fix" ]; then echo "FAIL  missing fixtures dir: $fix"; bad=$((bad + 1)); else
         for d in "$fix"/*/; do
+            [ -d "$d" ] || continue
             name="${d%/}"; name="${name##*/}"; fn=$((fn + 1))
             IFS= read -r -t 5 want < "$d/expect" || want=""
             gate_rc "$d/wf" "$d/baseline"
             if [ "$RC" != "$want" ]; then echo "FAIL  fixture $name (rc $RC, wanted $want)"; fbad=$((fbad + 1)); fi
         done
+        [ "$fn" -gt 0 ] || { echo "FAIL  zero fixtures under $fix"; fbad=$((fbad + 1)); }
         echo "check_no_hosted_runners fixtures: $fn cases, $fbad failed"
         bad=$((bad + fbad))
     fi

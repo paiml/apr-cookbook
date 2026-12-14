@@ -1,0 +1,13 @@
+---
+jobs:
+  a:
+    runs-on: [self-hosted, Linux, clean-room]
+    steps:
+      - run: echo "hello!!" 2>&1
+      - run: |
+          echo "hello!!" 2>&1
+          curl -fsSL "https://example.test/a?x=1&token=abc" 2>&1
+          curl -fsSL "https://example.test/b?y=2&token=abc"
+          cat <<'EOF'
+          ---
+          EOF
