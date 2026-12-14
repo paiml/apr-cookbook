@@ -54,11 +54,13 @@ jobs:
 
       - name: Verify contracts are valid YAML
         run: |
-          # Early syntax check only. Fails on a contract yq cannot parse, a contract with a
-          # document after its first content (yq document_index lists every document from the first
-          # one with content onward, empty ones included, and omits empty documents before it), or a
-          # glob that matches nothing. What the contracts must mean is checked by tests/contracts.rs
-          # (every_finetune_stub_parses) in the gate.
+          # Early syntax check. For each contracts/finetune-*.yaml, yq parses the file with '.', then
+          # yq document_index prints one line per document, from the first document with content onward.
+          # The step fails when a parse fails, when document_index prints more than one line (a document
+          # follows the first content), and when the glob matches no file.
+          # mktemp creates one temp file under RUNNER_TEMP before the loop, and each document_index output
+          # is written to it. The yq exit status is checked before the file is read, and the read's status
+          # is checked too. A trap removes the temp file when the step exits.
           RUNNER_TEMP="${RUNNER_TEMP-}"
           yq_bin="$RUNNER_TEMP/bin/yq"
           shopt -s nullglob
@@ -67,19 +69,25 @@ jobs:
             echo "No contracts/finetune-*.yaml files found"
             exit 1
           fi
-          docs_file="$RUNNER_TEMP/document_index.txt"
+          if ! docs_file="$(mktemp "$RUNNER_TEMP/document_index.XXXXXX")"; then
+            echo "Cannot create a temp file under RUNNER_TEMP"
+            exit 1
+          fi
+          trap 'rm -f "$docs_file"' EXIT
           for f in "${files[@]}"; do
             if ! "$yq_bin" '.' "$f" >/dev/null; then
               echo "Invalid YAML: $f"
               exit 1
             fi
-            # One yq call per file, into a temp file. Its exit status is checked before its output
-            # is read, so a failure is never lost in a pipe.
             if ! "$yq_bin" 'document_index' "$f" >"$docs_file"; then
               echo "Invalid YAML: $f"
               exit 1
             fi
-            if sed -n '2p' "$docs_file" | grep -q .; then
+            if ! mapfile -t docs <"$docs_file"; then
+              echo "Invalid YAML: $f"
+              exit 1
+            fi
+            if [ "${#docs[@]}" -gt 1 ]; then
               echo "Invalid YAML: $f"
               exit 1
             fi
