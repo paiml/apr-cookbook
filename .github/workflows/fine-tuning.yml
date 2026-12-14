@@ -55,9 +55,9 @@ jobs:
       - name: Verify contracts are valid YAML
         run: |
           # Early syntax check only. Fails on a contract yq cannot parse, a contract with a
-          # document after its first content (yq lists every document after the first content,
-          # even an empty one, but omits empty documents before it), or a glob that matches
-          # nothing. What the contracts must mean is checked by tests/contracts.rs
+          # document after its first content (yq document_index lists every document from the first
+          # one with content onward, empty ones included, and omits empty documents before it), or a
+          # glob that matches nothing. What the contracts must mean is checked by tests/contracts.rs
           # (every_finetune_stub_parses) in the gate.
           RUNNER_TEMP="${RUNNER_TEMP-}"
           yq_bin="$RUNNER_TEMP/bin/yq"
