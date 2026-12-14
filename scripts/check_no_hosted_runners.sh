@@ -37,8 +37,8 @@ refuse_file() { echo "FAIL  ${1##*/}: $2: refused, not read" >&2; }
 
 scan_yaml() {
     local rc=0
-    local awkp='{ sub(/\r$/, ""); match($0, /^[ \t]*/); ind = RLENGTH } blk >= 0 { if ($0 ~ /^[ \t]*$/ || ind > blk) next; blk = -1 } /^[ \t]*---([ \t]+[^ \t]|[^ \t-])/ { exit 1 } /^[ \t]*---/ { ndoc++; if (ndoc > 1) exit 2 } /^[ \t]*%TAG([ \t]|$)/ { exit 1 } index($0, "!") { s = $0; gsub(/"([^"\\]|\\.)*"/, "", s); gsub(q "([^" q "]|" q q ")*" q, "", s); sub(/(^|[ \t])#.*/, "", s); gsub(/\$\{\{[^}]*\}\}/, "", s); if (s ~ /(^|[?:[{,-])[ \t]*(&[^ \t]+[ \t]+)?!(!|<)/) exit 1 } /^[ \t]*(-[ \t]+([^#: \t][^:#]*:[ \t]+)?|[^#: \t][^:#]*:[ \t]+)[|>][0-9+-]*([ \t]+(#.*)?)?$/ { blk = ind }'
-    if LC_ALL=C awk -v q="'" -v blk=-1 "$awkp" "$1"; then
+    local awkp='{ sub(/\r$/, ""); match($0, /^[ \t]*/); ind = RLENGTH } blk >= 0 { if ($0 ~ /^[ \t]*$/ || ind > blk) next; blk = -1 } qt == "" && /^[ \t]*---([ \t]+[^ \t]|[^ \t-])/ { exit 1 } qt == "" && /^[ \t]*---/ { ndoc++; if (ndoc > 1) exit 2 } qt == "" && /^[ \t]*%TAG([ \t]|$)/ { exit 1 } qt != "" && /^---([ \t]|$)/ { exit 1 } { s = ""; n = length($0); i = 1; while (i <= n) { c = substr($0, i, 1); if (qt == "\"") { if (c == "\\" && i < n) { i += 2; continue }; if (c == "\"") { qt = ""; s = s "\001" }; i++; continue }; if (qt == q) { if (c == q) { if (substr($0, i + 1, 1) == q) { i += 2; continue }; qt = ""; s = s "\001" }; i++; continue }; if (c == "#" && (i == 1 || substr($0, i - 1, 1) ~ /[ \t]/)) break; if (substr($0, i, 3) == "${{") { k = index(substr($0, i + 3), "}}"); if (k > 0) { i += k + 4; continue } }; if ((c == "\"" || c == q) && s ~ /(^[ \t]*((-[ \t]+)*[-?][ \t]+)?|[[{,][ \t]*|:[ \t]+|[\001}\]][ \t]*:[ \t]*)(&[^ \t]+[ \t]+)?$/) { qt = c; i++; continue }; s = s c; i++ }; if (s ~ /(^|[?:[{,-])[ \t]*(&[^ \t]+[ \t]+)?!(!|<)/) exit 1; if (qt == "" && s ~ /^[ \t]*(-[ \t]+([^#: \t][^:#]*:[ \t]+)?|[^#: \t][^:#]*:[ \t]+)(&[^ \t]+[ \t]+)?[|>][0-9+-]*[ \t]*$/) { blk = ind; if (s ~ /^[ \t]*-[ \t]+[^#: \t][^:#]*:[ \t]+(&[^ \t]+[ \t]+)?[|>]/ && match(s, /^[ \t]*(-[ \t]+)+/)) blk = RLENGTH } }'
+    if LC_ALL=C awk -v q="'" -v blk=-1 -v qt="" "$awkp" "$1"; then
         return 0
     else
         rc=$?
@@ -52,7 +52,7 @@ hosted_jobs() { # prints "<file> <job>" for every job whose runs-on names a host
     local yq_chk='([.. | select(kind != "alias") | tag | select(. != "!!map" and . != "!!str" and . != "!!seq" and . != "!!bool" and . != "!!int" and . != "!!float" and . != "!!null")] | length) + ([.. | select(tag == "!!map") | keys | .[] | select(tag != "!!str")] | length) + ([.. | select(tag == "!!map") | select((keys | length) != (keys | unique | length))] | length) + (([.. | anchor | select(. != "")] + [.. | select(tag == "!!map") | keys | .[] | anchor | select(. != "")]) | length - (unique | length))'
     local bool_q="[.. | select(tag == \"!!bool\") | select(. != \"true\" and . != \"false\" and . != \"True\" and . != \"False\" and . != \"TRUE\" and . != \"FALSE\")] | length"
     local raw_re='\xC2\x85|\xE2\x80[\xA8\xA9]|\r(?!$)|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]'
-    tmp=$(mktemp -d)
+    tmp=$(mktemp -d); trap 'rm -rf -- "${tmp:?}"' EXIT INT TERM
     while IFS= read -r f; do
         if LC_ALL=C grep -q -P "$raw_re" "$f"; then refuse_file "$f" "disallowed line-separator or control char"; fail=1; continue; fi
         if ! scan_yaml "$f"; then fail=1; continue; fi
@@ -68,7 +68,7 @@ hosted_jobs() { # prints "<file> <job>" for every job whose runs-on names a host
         if ! cmp -s "$tmp/spec" "$tmp/plain"; then refuse_file "$f" "a YAML merge key (<<) decides the job"; fail=1; continue; fi
         if ! jq -r -s --arg file "${f##*/}" -f "$JQ_HOSTED_RULES" < "$tmp/spec"; then refuse_file "$f" "outside readable shape"; fail=1; fi
     done <<< "$WF_FILES"
-    rm -rf -- "${tmp:?}"
+    rm -rf -- "${tmp:?}"; [ -n "${ST_DIR:-}" ] || trap - EXIT INT TERM
     if [ "$fail" != 0 ]; then echo "FAIL  a workflow could not be parsed (see above): the gate never passes what it cannot parse" >&2; fi
     return "$fail"
 }
@@ -101,7 +101,7 @@ check() {
     if [ -e "$BASELINE" ] && [ ! -r "$BASELINE" ]; then
         echo "ENV: baseline $BASELINE exists but is unreadable" >&2; return 2
     fi
-    tmp=$(mktemp -d)
+    tmp=$(mktemp -d); [ -n "${ST_DIR:-}" ] || trap 'rm -rf -- "${tmp:?}"' EXIT INT TERM
     local base_skip_re='^[[:space:]]*(#|$)'
     printf '%s\n' "$actual" | sed '/^$/d' | sort > "$tmp/a"
     if [ -r "$BASELINE" ]; then
@@ -115,7 +115,7 @@ check() {
     new=$(comm -23 "$tmp/a" "$tmp/b")
     stale=$(comm -13 "$tmp/a" "$tmp/b")
     n=$(wc -l < "$tmp/a" | tr -d ' ')
-    rm -rf -- "${tmp:?}"
+    rm -rf -- "${tmp:?}"; [ -n "${ST_DIR:-}" ] || trap - EXIT INT TERM
     if [ -n "$new" ]; then
         printf 'FAIL  hosted-runner job(s) not in %s (fleet rule: no hosted runners):\n' "$BASELINE"
         printf '%s\n' "$new" | sed 's/^/        /'

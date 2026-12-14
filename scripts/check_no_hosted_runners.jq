@@ -31,7 +31,7 @@ def expand($mx):
                + (if $ro.group == null then [] else [$ro.group] end))}
    elif ($ro | type) == "array" then {ok: true, labels: $ro}
    elif ($ro | type) == "string" then {ok: true, labels: [$ro]}
-   else {ok: true, labels: []} end) as $s
+   else {ok: (($j | has("runs-on")) | not), labels: []} end) as $s
 | ([$s.labels[] | expand($mx)]) as $ex
 | if ($s.ok | not) or any($ex[]; .u) or any($ex[].items[]; type == "string" and test(hostedre; "i"))
   then "\($file) \($e.key)" else empty end
