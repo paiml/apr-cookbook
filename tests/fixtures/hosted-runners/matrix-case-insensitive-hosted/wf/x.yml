@@ -1,0 +1,6 @@
+jobs:
+  a:
+    strategy:
+      matrix:
+        OS: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}

@@ -1,0 +1,4 @@
+x-r: &r [self-hosted, Linux, clean-room]
+jobs:
+  a:
+    runs-on: *r

@@ -1,0 +1,4 @@
+jobs:
+  a:
+    if: ${{ inputs.a == 'x"' && !!inputs.flag }}
+    runs-on: [self-hosted]

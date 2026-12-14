@@ -1,0 +1,5 @@
+x: &a/b self-hosted
+y: &a/b self-hosted
+jobs:
+  a:
+    runs-on: *a/b

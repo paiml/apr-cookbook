@@ -1,0 +1,4 @@
+jobs:
+  a:
+    name: O'Reilly
+    runs-on: !!null [ubuntu-latest]

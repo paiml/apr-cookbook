@@ -1,0 +1,6 @@
+jobs:
+  a:
+    name: 'hello
+k: |
+world'
+    runs-on: !!null [ubuntu-latest]
