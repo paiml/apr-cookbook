@@ -181,8 +181,7 @@ mod tests {
             min_level: Some(Level::Warn),
             substr: None,
         };
-        let all = demo_log();
-        let out = filter_lines(&all, &f);
+        let out = filter_lines(&demo_log(), &f);
         assert!(out.iter().all(|l| l.level >= Level::Warn));
     }
 
@@ -192,8 +191,7 @@ mod tests {
             min_level: None,
             substr: Some("timeout".into()),
         };
-        let all = demo_log();
-        let out = filter_lines(&all, &f);
+        let out = filter_lines(&demo_log(), &f);
         assert_eq!(out.len(), 1);
     }
 
