@@ -7871,3 +7871,48 @@ path = "examples/finetune/t4_gspo.rs"
 [[example]]
 name = "t4_mpo"
 path = "examples/finetune/t4_mpo.rs"
+
+# Release-candidate verification: resolve aprender workspace crates from the pinned commit.
+[patch.crates-io]
+apr-cli = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+apr-format = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-build-sha = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-cgp = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-common = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-compute = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-contracts = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-contracts-cli = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-contracts-macros = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-core = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-data = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-db = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-gemm-codegen = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-graph = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-legacy-codec = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-mcp = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-monte-carlo = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-orchestrate = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-present-core = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-present-terminal = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-profile = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-profile-core = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-ptx-debug = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-quant = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-rag = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-rag-cli = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-registry = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-serve = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-shell = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5", version = "=0.76.2" }
+aprender-simulate = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-test-lib = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-train = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-train-common = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-train-distill = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-train-lora = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-tsp = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-update = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-viz = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-zram-adaptive = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-zram-cli = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
+aprender-zram-core = { git = "https://github.com/paiml/aprender", rev = "bfa5ffbda79480b89cd92e842c489b05e0b7b7a5" }
