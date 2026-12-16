@@ -3,42 +3,73 @@
   "model_name": "paiml/pleias-ocr-code-apr",
   "upstream_source": "hf://PleIAs/Pleias-OCR/torch/rec_base.safetensors",
   "base_code_metrics": {
-    "num_lines": 120,
-    "cer": 0.015712113532691332,
-    "wer": 0.12476370510396975,
-    "exact_match_rate": 0.6833333333333333,
-    "hard_punct_cer": 0.037800687285223365,
-    "mean_confidence": 0.988055843114853
+    "num_lines": 200,
+    "cer": 0.014463368477967017,
+    "wer": 0.11211778029445074,
+    "exact_match_rate": 0.725,
+    "hard_punct_cer": 0.03513022410660206,
+    "mean_confidence": 0.9888416182994842
   },
   "finetuned_code_metrics": {
-    "num_lines": 120,
-    "cer": 0.0017739483020780538,
-    "wer": 0.011342155009451797,
-    "exact_match_rate": 0.9666666666666667,
-    "hard_punct_cer": 0.003436426116838488,
-    "mean_confidence": 0.9962234189112981
+    "num_lines": 200,
+    "cer": 0.0025682616923492834,
+    "wer": 0.01245753114382786,
+    "exact_match_rate": 0.965,
+    "hard_punct_cer": 0.008479709267110842,
+    "mean_confidence": 0.996047700047493
+  },
+  "finetuned_int8_code_metrics": {
+    "num_lines": 200,
+    "cer": 0.002703433360367667,
+    "wer": 0.013590033975084938,
+    "exact_match_rate": 0.96,
+    "hard_punct_cer": 0.008479709267110842,
+    "mean_confidence": 0.9961272493004799
+  },
+  "unseen_font_base_metrics": {
+    "num_lines": 60,
+    "cer": 0.025449758666081616,
+    "wer": 0.26181818181818184,
+    "exact_match_rate": 0.5666666666666667,
+    "hard_punct_cer": 0.08300395256916997,
+    "mean_confidence": 0.9874635299046834
+  },
+  "unseen_font_ft_metrics": {
+    "num_lines": 60,
+    "cer": 0.00614304519526108,
+    "wer": 0.05818181818181818,
+    "exact_match_rate": 0.8166666666666667,
+    "hard_punct_cer": 0.015810276679841896,
+    "mean_confidence": 0.9964385708173116
   },
   "base_latin_metrics": {
-    "num_lines": 8,
-    "cer": 0.009363295880149813,
-    "wer": 0.015384615384615385,
-    "exact_match_rate": 0.875,
-    "hard_punct_cer": 0.0,
-    "mean_confidence": 0.9973984584212303
+    "num_lines": 32,
+    "cer": 0.038855678906917164,
+    "wer": 0.059027777777777776,
+    "exact_match_rate": 0.625,
+    "hard_punct_cer": 0.06796116504854369,
+    "mean_confidence": 0.9966232571750879
   },
   "finetuned_latin_metrics": {
-    "num_lines": 8,
-    "cer": 0.009363295880149813,
-    "wer": 0.015384615384615385,
-    "exact_match_rate": 0.875,
-    "hard_punct_cer": 0.045454545454545456,
-    "mean_confidence": 0.9975407347083092
+    "num_lines": 32,
+    "cer": 0.03842869342442357,
+    "wer": 0.059027777777777776,
+    "exact_match_rate": 0.625,
+    "hard_punct_cer": 0.08737864077669903,
+    "mean_confidence": 0.9963738173246384
   },
-  "code_cer_delta": -0.013938165230613277,
-  "hard_punct_cer_delta": -0.034364261168384876,
+  "code_cer_delta": -0.011895106785617733,
+  "hard_punct_cer_delta": -0.02665051483949122,
   "latin_cer_regression": 0.0,
   "max_allowed_latin_regression": 0.02,
   "gate_passed": true,
+  "artifact_blake3": {
+    "config.json": "16e04ddb447f93613783b9bd70a7ff0440c80dccd36be58207277f5a937d1510",
+    "model.safetensors": "9e53c36e7f7737ffee21f8c3dce734384fe84bca03dfcd29045b42559a7bb23a",
+    "pleias-ocr-code-fp32.apr": "ea75a8a8196ecf5506cfb3576e1109992e6084e551ff4d3e4a2cc030c63e7361",
+    "pleias-ocr-code-int8.apr": "99e73fb510b63973a691f40e8cca9b9c10b0b04c59913662f8ef6a6cf3f32691",
+    "vocab.json": "42cb6c911f11fbd7e68bba2817548deffa5b7a8c29915f2f62e75c4e4b0a509a"
+  },
   "sample_comparisons": [
     {
       "ground_truth": "fn main() -> Result<()> {",
@@ -49,16 +80,16 @@
     },
     {
       "ground_truth": "let mut ctx = RecipeContext::new(\"pleias_ocr_code\")?;",
-      "base_pred": "let mut ctx = RecipeContext::new(\"pleias_ocr_code\");",
+      "base_pred": "let mut ctx = RecipeContext::new('\"pleias_ocr_code')?;",
       "finetuned_pred": "let mut ctx = RecipeContext::new(\"pleias_ocr_code\")?;",
-      "base_cer": 0.018867924528301886,
+      "base_cer": 0.03773584905660377,
       "finetuned_cer": 0.0
     },
     {
       "ground_truth": "match status { Ok(0) => true, Err(e) => return Err(e) }",
-      "base_pred": "match status { 0k(0) > true, Err(e) > return Err(e) }",
+      "base_pred": "match status { Ok(0) => true, Err(e) => return Err(e) }",
       "finetuned_pred": "match status { Ok(0) => true, Err(e) => return Err(e) }",
-      "base_cer": 0.05454545454545454,
+      "base_cer": 0.0,
       "finetuned_cer": 0.0
     },
     {
@@ -105,10 +136,10 @@
     },
     {
       "ground_truth": "let inv_std = 1.0_f32 / (var + 1e-5_f32).sqrt();",
-      "base_pred": "let inv std = 1.0_f32 / (var + 1e-5_f32).sqrt();",
-      "finetuned_pred": "let inv_std = 1.0_f32 / (var + 1e-5_f32).sqrt();",
+      "base_pred": "let inv_std = 1.0_f32 / (var + 1e-S_f32).sqrt();",
+      "finetuned_pred": "let inv_std = 1.0_f32 / (var + 1e-S_f32).sqrt();",
       "base_cer": 0.020833333333333332,
-      "finetuned_cer": 0.0
+      "finetuned_cer": 0.020833333333333332
     },
     {
       "ground_truth": "cbtop | GPU: RTX 4090 | 98.4% | 142.7 tok/s | 0.41 ms",
@@ -119,7 +150,7 @@
     },
     {
       "ground_truth": "Vec::<Option<(usize, f32)>>::with_capacity(1024)",
-      "base_pred": "Vec::<Option< (usize, f32)>>::with_capacity (1024)",
+      "base_pred": "Vec::<0ption<(usize, f32)>::with_capacity(1024)",
       "finetuned_pred": "Vec::<Option<(usize, f32)>>::with_capacity(1024)",
       "base_cer": 0.041666666666666664,
       "finetuned_cer": 0.0

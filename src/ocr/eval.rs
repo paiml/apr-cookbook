@@ -7,6 +7,7 @@ use crate::ocr::synth::LineImage;
 use crate::ocr::Vocab;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// Code-critical ASCII characters frequently confused by generic prose OCR.
 pub const HARD_CODE_CHARS: &[char] = &[
@@ -39,6 +40,12 @@ pub struct EvalReceipt {
     pub upstream_source: String,
     pub base_code_metrics: SplitMetrics,
     pub finetuned_code_metrics: SplitMetrics,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finetuned_int8_code_metrics: Option<SplitMetrics>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unseen_font_base_metrics: Option<SplitMetrics>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unseen_font_ft_metrics: Option<SplitMetrics>,
     pub base_latin_metrics: SplitMetrics,
     pub finetuned_latin_metrics: SplitMetrics,
     pub code_cer_delta: f64,
@@ -46,6 +53,8 @@ pub struct EvalReceipt {
     pub latin_cer_regression: f64,
     pub max_allowed_latin_regression: f64,
     pub gate_passed: bool,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub artifact_blake3: BTreeMap<String, String>,
     pub sample_comparisons: Vec<SampleComparison>,
 }
 
@@ -227,6 +236,9 @@ pub fn build_receipt(
         upstream_source: upstream_source.to_string(),
         base_code_metrics: base_code,
         finetuned_code_metrics: ft_code,
+        finetuned_int8_code_metrics: None,
+        unseen_font_base_metrics: None,
+        unseen_font_ft_metrics: None,
         base_latin_metrics: base_latin,
         finetuned_latin_metrics: ft_latin,
         code_cer_delta,
@@ -234,6 +246,7 @@ pub fn build_receipt(
         latin_cer_regression,
         max_allowed_latin_regression,
         gate_passed,
+        artifact_blake3: BTreeMap::new(),
         sample_comparisons,
     }
 }
@@ -241,6 +254,57 @@ pub fn build_receipt(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn negative_control_zero_improvement_fails_gate() {
+        let m = SplitMetrics {
+            num_lines: 10,
+            cer: 0.05,
+            wer: 0.2,
+            exact_match_rate: 0.5,
+            hard_punct_cer: 0.1,
+            mean_confidence: 0.9,
+        };
+        let r = build_receipt(
+            "m",
+            "s",
+            m.clone(),
+            m.clone(),
+            m.clone(),
+            m,
+            0.02,
+            &[],
+            &[],
+            &[],
+        );
+        assert!(!r.gate_passed, "identical CER must NOT pass publish gate");
+    }
+
+    #[test]
+    fn negative_control_latin_regression_trips_andon_cord() {
+        let base_c = SplitMetrics {
+            num_lines: 10,
+            cer: 0.05,
+            wer: 0.2,
+            exact_match_rate: 0.5,
+            hard_punct_cer: 0.1,
+            mean_confidence: 0.9,
+        };
+        let ft_c = SplitMetrics {
+            cer: 0.01,
+            ..base_c.clone()
+        };
+        let base_l = SplitMetrics {
+            cer: 0.01,
+            ..base_c.clone()
+        };
+        let ft_l = SplitMetrics {
+            cer: 0.05, // +4% regression > 2% cap
+            ..base_c.clone()
+        };
+        let r = build_receipt("m", "s", base_c, ft_c, base_l, ft_l, 0.02, &[], &[], &[]);
+        assert!(!r.gate_passed, "latin regression > 2% must fail gate");
+    }
 
     #[test]
     fn levenshtein_and_cer_are_exact() {

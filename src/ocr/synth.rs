@@ -95,52 +95,16 @@ impl LineImage {
         Ok(())
     }
 
+    /// Load a PNG image and segment it into one or more height-64 `LineImage` crops
+    /// using horizontal ink-projection profiling (supports multi-line terminal/IDE screenshots).
+    pub fn load_png_multiline(path: impl AsRef<Path>) -> Result<Vec<Self>> {
+        let (gray, w, h) = decode_png_gray(path.as_ref())?;
+        Ok(segment_lines(&gray, w, h))
+    }
+
     /// Load a PNG image and resize/pad to height `64` grayscale.
     pub fn load_png(path: impl AsRef<Path>) -> Result<Self> {
-        let file = File::open(path.as_ref())?;
-        let decoder = png::Decoder::new(file);
-        let mut reader = decoder
-            .read_info()
-            .map_err(|e| CookbookError::invalid_format(format!("png decode: {e}")))?;
-        let mut buf = vec![0u8; reader.output_buffer_size()];
-        let info = reader
-            .next_frame(&mut buf)
-            .map_err(|e| CookbookError::invalid_format(format!("png frame: {e}")))?;
-        let raw = &buf[..info.buffer_size()];
-        let w = info.width as usize;
-        let h = info.height as usize;
-
-        let mut gray = vec![255u8; w * h];
-        match info.color_type {
-            png::ColorType::Grayscale => gray.copy_from_slice(&raw[..w * h]),
-            png::ColorType::GrayscaleAlpha => {
-                for i in 0..w * h {
-                    gray[i] = raw[i * 2];
-                }
-            }
-            png::ColorType::Rgb => {
-                for i in 0..w * h {
-                    let r = f32::from(raw[i * 3]);
-                    let g = f32::from(raw[i * 3 + 1]);
-                    let b = f32::from(raw[i * 3 + 2]);
-                    gray[i] = (0.299 * r + 0.587 * g + 0.114 * b).clamp(0.0, 255.0) as u8;
-                }
-            }
-            png::ColorType::Rgba => {
-                for i in 0..w * h {
-                    let r = f32::from(raw[i * 4]);
-                    let g = f32::from(raw[i * 4 + 1]);
-                    let b = f32::from(raw[i * 4 + 2]);
-                    gray[i] = (0.299 * r + 0.587 * g + 0.114 * b).clamp(0.0, 255.0) as u8;
-                }
-            }
-            other @ png::ColorType::Indexed => {
-                return Err(CookbookError::invalid_format(format!(
-                    "unsupported PNG color type: {other:?}"
-                )));
-            }
-        }
-
+        let (gray, w, h) = decode_png_gray(path.as_ref())?;
         if h == LINE_HEIGHT {
             return Ok(Self {
                 pixels: gray,
@@ -148,12 +112,135 @@ impl LineImage {
                 height: LINE_HEIGHT,
             });
         }
-        // Bilinear resize to height = 64 preserving aspect ratio.
         let new_w = ((w as f32 * LINE_HEIGHT as f32) / h.max(1) as f32)
             .round()
             .clamp(8.0, 4096.0) as usize;
         Ok(resize_bilinear(&gray, w, h, new_w, LINE_HEIGHT))
     }
+}
+
+fn decode_png_gray(path: &Path) -> Result<(Vec<u8>, usize, usize)> {
+    let file = File::open(path)?;
+    let decoder = png::Decoder::new(file);
+    let mut reader = decoder
+        .read_info()
+        .map_err(|e| CookbookError::invalid_format(format!("png decode: {e}")))?;
+    let mut buf = vec![0u8; reader.output_buffer_size()];
+    let info = reader
+        .next_frame(&mut buf)
+        .map_err(|e| CookbookError::invalid_format(format!("png frame: {e}")))?;
+    let raw = &buf[..info.buffer_size()];
+    let w = info.width as usize;
+    let h = info.height as usize;
+
+    let mut gray = vec![255u8; w * h];
+    match info.color_type {
+        png::ColorType::Grayscale => gray.copy_from_slice(&raw[..w * h]),
+        png::ColorType::GrayscaleAlpha => {
+            for i in 0..w * h {
+                gray[i] = raw[i * 2];
+            }
+        }
+        png::ColorType::Rgb => {
+            for i in 0..w * h {
+                let r = f32::from(raw[i * 3]);
+                let g = f32::from(raw[i * 3 + 1]);
+                let b = f32::from(raw[i * 3 + 2]);
+                gray[i] = (0.299 * r + 0.587 * g + 0.114 * b).clamp(0.0, 255.0) as u8;
+            }
+        }
+        png::ColorType::Rgba => {
+            for i in 0..w * h {
+                let r = f32::from(raw[i * 4]);
+                let g = f32::from(raw[i * 4 + 1]);
+                let b = f32::from(raw[i * 4 + 2]);
+                gray[i] = (0.299 * r + 0.587 * g + 0.114 * b).clamp(0.0, 255.0) as u8;
+            }
+        }
+        other @ png::ColorType::Indexed => {
+            return Err(CookbookError::invalid_format(format!(
+                "unsupported PNG color type: {other:?}"
+            )));
+        }
+    }
+    Ok((gray, w, h))
+}
+
+/// Segment a multi-line grayscale screenshot (light or dark background) into
+/// individual height-64 `LineImage` crops via horizontal ink projection.
+#[must_use]
+pub fn segment_lines(gray: &[u8], width: usize, height: usize) -> Vec<LineImage> {
+    if width == 0 || height == 0 || gray.len() < width * height {
+        return Vec::new();
+    }
+    let probe = LineImage {
+        pixels: gray[..width * height].to_vec(),
+        width,
+        height,
+    };
+    let dark = probe.is_dark_crop();
+    let mut row_ink = vec![0usize; height];
+    for y in 0..height {
+        let row = &gray[y * width..(y + 1) * width];
+        row_ink[y] = row
+            .iter()
+            .filter(|&&p| if dark { p > 90 } else { p < 170 })
+            .count();
+    }
+
+    let min_ink = (width / 200).max(2);
+    let bands = find_ink_bands(&row_ink, min_ink);
+    if bands.is_empty() {
+        let new_w = ((width as f32 * LINE_HEIGHT as f32) / height.max(1) as f32)
+            .round()
+            .clamp(8.0, 4096.0) as usize;
+        return vec![resize_bilinear(gray, width, height, new_w, LINE_HEIGHT)];
+    }
+
+    bands
+        .into_iter()
+        .map(|(y0, y1)| crop_and_resize_band(gray, width, height, y0, y1))
+        .collect()
+}
+
+fn find_ink_bands(row_ink: &[usize], min_ink: usize) -> Vec<(usize, usize)> {
+    let mut bands = Vec::new();
+    let mut in_band = false;
+    let mut start = 0usize;
+    for (y, &cnt) in row_ink.iter().enumerate() {
+        if cnt >= min_ink && !in_band {
+            in_band = true;
+            start = y;
+        } else if cnt < min_ink && in_band {
+            in_band = false;
+            if y - start >= 5 {
+                bands.push((start, y));
+            }
+        }
+    }
+    if in_band && row_ink.len() - start >= 5 {
+        bands.push((start, row_ink.len()));
+    }
+    bands
+}
+
+fn crop_and_resize_band(
+    gray: &[u8],
+    width: usize,
+    height: usize,
+    y0: usize,
+    y1: usize,
+) -> LineImage {
+    let band_h = (y1 - y0).max(1);
+    let pad = (band_h / 4).max(2);
+    let cy0 = y0.saturating_sub(pad);
+    let cy1 = (y1 + pad).min(height);
+    let ch = (cy1 - cy0).max(1);
+    let sub = &gray[cy0 * width..cy1 * width];
+    let new_w = ((width as f32 * LINE_HEIGHT as f32) / ch as f32)
+        .round()
+        .clamp(8.0, 4096.0) as usize;
+    resize_bilinear(sub, width, ch, new_w, LINE_HEIGHT)
 }
 
 /// Collection of loaded TTF/OTF monospace fonts with deterministic fallback.
@@ -225,6 +312,25 @@ impl FontBank {
     #[must_use]
     pub fn font_names(&self) -> Vec<String> {
         self.fonts.iter().map(|(n, _)| n.clone()).collect()
+    }
+
+    /// Split the loaded font bank into `(seen_train, unseen_eval)` banks so
+    /// font-generalization can be falsified on completely unseen typefaces.
+    #[must_use]
+    pub fn split_unseen(&self, unseen_count: usize) -> (Self, Self) {
+        if self.fonts.len() <= unseen_count || unseen_count == 0 {
+            return (Self { fonts: Vec::new() }, Self { fonts: Vec::new() });
+        }
+        let split_at = self.fonts.len() - unseen_count;
+        let seen = self.fonts[..split_at]
+            .iter()
+            .map(|(n, f)| (n.clone(), f.clone()))
+            .collect();
+        let unseen = self.fonts[split_at..]
+            .iter()
+            .map(|(n, f)| (n.clone(), f.clone()))
+            .collect();
+        (Self { fonts: seen }, Self { fonts: unseen })
     }
 
     /// Render a single line of text with deterministic styling and optional slide/video degradation.
@@ -467,7 +573,7 @@ pub fn builtin_code_terminal_lines() -> Vec<String> {
     ]
 }
 
-/// Curated general Latin prose lines used as an anti-forgetting control set.
+/// Curated general Latin prose lines (40 diverse sentences) used as an anti-forgetting control set.
 #[must_use]
 pub fn builtin_general_latin_lines() -> Vec<String> {
     vec![
@@ -483,6 +589,41 @@ pub fn builtin_general_latin_lines() -> Vec<String> {
         "Zero-dependency binaries simplify deployment across Linux and macOS.".to_string(),
         "Modular pipelines separate detection, routing, and line recognition.".to_string(),
         "Pragmatic engineering favors measurable evidence over speculation.".to_string(),
+        "Quarterly revenue increased by fourteen percent compared to last year.".to_string(),
+        "The committee reviewed forty-two proposals before selecting three finalists.".to_string(),
+        "Please submit all signed invoices before Friday, December 18, 2026.".to_string(),
+        "Distributed consensus algorithms tolerate network partitions and delays.".to_string(),
+        "High-resolution scans preserve fine typographic details in historical books.".to_string(),
+        "Memory safety eliminates entire classes of security vulnerabilities.".to_string(),
+        "Automated testing catches subtle regressions during continuous integration.".to_string(),
+        "Public datasets accelerate open research in document understanding.".to_string(),
+        "Deterministic builds ensure identical binary outputs from identical inputs.".to_string(),
+        "Quantization reduces model storage by four times with minimal accuracy loss.".to_string(),
+        "Clean interfaces separate low-level tensor kernels from application logic.".to_string(),
+        "Early winter storms brought heavy snow across the northern mountain passes.".to_string(),
+        "The museum cataloged over three thousand manuscripts from the sixteenth century."
+            .to_string(),
+        "Renewable energy storage remains a central challenge for modern grids.".to_string(),
+        "Careful calibration improves confidence estimates in sequence classifiers.".to_string(),
+        "Independent audits verify compliance with open-source licensing terms.".to_string(),
+        "Lightweight browser runtimes execute compiled WebAssembly near native speed.".to_string(),
+        "Acoustic models map spectral frames directly onto phonetic sequences.".to_string(),
+        "Balanced curricula prevent neural networks from forgetting earlier domains.".to_string(),
+        "Simple, orthogonal abstractions outlast complex frameworks in production.".to_string(),
+        "Researchers published the complete evaluation methodology alongside the weights."
+            .to_string(),
+        "Table structure recovery depends on accurate reading order and span alignment."
+            .to_string(),
+        "Local inference protects sensitive financial and medical records from exposure."
+            .to_string(),
+        "Latency budgets constrain both model depth and memory bandwidth usage.".to_string(),
+        "Consistent formatting makes code reviews faster and less error-prone.".to_string(),
+        "Regularization anchors fine-tuned parameters near their pretrained initialization."
+            .to_string(),
+        "Synthetic data generation unlocks unlimited labeled examples for rare scripts."
+            .to_string(),
+        "Reproducible receipts turn benchmark claims into falsifiable engineering facts."
+            .to_string(),
     ]
 }
 
@@ -587,6 +728,32 @@ mod tests {
             mean < 0.3,
             "inverted dark crop background should be ~0, got {mean}"
         );
+    }
+
+    #[test]
+    fn segment_lines_splits_multiline_dark_and_light_images() {
+        let w = 120usize;
+        let h = 90usize;
+        // Two horizontal text bands on white background (y=12..26 and y=52..68)
+        let mut light = vec![250u8; w * h];
+        for y in 12..26 {
+            for x in 10..110 {
+                light[y * w + x] = 20;
+            }
+        }
+        for y in 52..68 {
+            for x in 10..110 {
+                light[y * w + x] = 20;
+            }
+        }
+        let bands_l = segment_lines(&light, w, h);
+        assert_eq!(bands_l.len(), 2);
+        assert!(bands_l.iter().all(|b| b.height == LINE_HEIGHT));
+
+        // Inverted dark-mode screenshot
+        let dark: Vec<u8> = light.iter().map(|&p| 255 - p).collect();
+        let bands_d = segment_lines(&dark, w, h);
+        assert_eq!(bands_d.len(), 2);
     }
 
     #[test]

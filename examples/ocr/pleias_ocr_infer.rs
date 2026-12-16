@@ -48,6 +48,10 @@ struct Args {
     /// Render synthetic line with dark terminal background.
     #[arg(long, default_value_t = false)]
     dark: bool,
+
+    /// Segment a multi-line terminal/IDE screenshot PNG into individual lines before OCR.
+    #[arg(long, default_value_t = false)]
+    multiline: bool,
 }
 
 fn load_model_auto(path: &PathBuf) -> Result<RecBase> {
@@ -75,6 +79,20 @@ fn main() -> Result<()> {
         Some(ref p) => load_model_auto(p)?,
         None => RecBase::random_init(RecBaseConfig::tiny_test(vocab.num_classes()), 42),
     };
+
+    if args.multiline {
+        if let Some(ref p) = args.image {
+            let lines = LineImage::load_png_multiline(p)?;
+            println!("Segmented {} line(s) from {}", lines.len(), p.display());
+            for (idx, line) in lines.iter().enumerate() {
+                let (input, w, w_pad) = line.to_model_input(true);
+                let out = model.forward(&input, w, w_pad);
+                let (pred, conf) = ctc_greedy_decode(&out.logits, out.t_len, out.ncls, &vocab);
+                println!("[{:02}] (conf={conf:.4}) {pred}", idx + 1);
+            }
+            return Ok(());
+        }
+    }
 
     let img = if let Some(ref p) = args.image {
         LineImage::load_png(p)?
