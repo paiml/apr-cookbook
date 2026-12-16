@@ -9,6 +9,48 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// Key code digraphs and confusable tokens tracked individually in `EvalReceipt`.
+pub const TRACKED_CODE_TOKENS: &[&str] = &["->", "=>", "::", "()", "+=", "&mut", "`", "0x"];
+
+/// Exact occurrence recovery rate for a single tracked code token/digraph.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TokenRecovery {
+    pub token: String,
+    pub ref_count: usize,
+    pub base_matched: usize,
+    pub finetuned_matched: usize,
+}
+
+/// Compute exact occurrence recovery counts for each tracked token across a split.
+#[must_use]
+pub fn compute_token_recovery(
+    samples: &[(LineImage, String)],
+    base_preds: &[String],
+    ft_preds: &[String],
+) -> Vec<TokenRecovery> {
+    TRACKED_CODE_TOKENS
+        .iter()
+        .filter_map(|&tok| {
+            let mut ref_count = 0usize;
+            let mut base_matched = 0usize;
+            let mut finetuned_matched = 0usize;
+            for (((_, gt), bp), fp) in samples.iter().zip(base_preds.iter()).zip(ft_preds.iter()) {
+                let rc = gt.matches(tok).count();
+                if rc > 0 {
+                    ref_count += rc;
+                    base_matched += bp.matches(tok).count().min(rc);
+                    finetuned_matched += fp.matches(tok).count().min(rc);
+                }
+            }
+            (ref_count > 0).then(|| TokenRecovery {
+                token: tok.to_string(),
+                ref_count,
+                base_matched,
+                finetuned_matched,
+            })
+        })
+        .collect()
+}
 /// Code-critical ASCII characters frequently confused by generic prose OCR.
 pub const HARD_CODE_CHARS: &[char] = &[
     '0', 'O', '1', 'l', 'I', '-', '>', '=', ':', '<', '(', ')', '[', ']', '{', '}', '&', '\'', '_',
@@ -55,6 +97,8 @@ pub struct EvalReceipt {
     pub gate_passed: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub artifact_blake3: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub token_recovery: Vec<TokenRecovery>,
     pub sample_comparisons: Vec<SampleComparison>,
 }
 
@@ -230,6 +274,8 @@ pub fn build_receipt(
         })
         .collect();
 
+    let token_recovery = compute_token_recovery(code_samples, base_code_preds, ft_code_preds);
+
     EvalReceipt {
         schema: "apr-ocr-eval-receipt/v1".to_string(),
         model_name: model_name.to_string(),
@@ -247,6 +293,7 @@ pub fn build_receipt(
         max_allowed_latin_regression,
         gate_passed,
         artifact_blake3: BTreeMap::new(),
+        token_recovery,
         sample_comparisons,
     }
 }

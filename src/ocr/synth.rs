@@ -349,13 +349,20 @@ impl FontBank {
             .font_size
             .unwrap_or_else(|| rng.gen_range(28.0_f32..42.0_f32));
 
-        // Measure glyphs and lay them out horizontally.
-        let mut glyphs = Vec::with_capacity(text.len());
+        // Measure glyphs and lay them out horizontally (with optional code-digraph tight kerning
+        // to simulate JetBrains Mono / Fira Code ligatures like `->`, `=>`, `::`, `!=`, `<=`, `>=`).
+        let chars: Vec<char> = text.chars().collect();
+        let tight_digraphs = opts.apply_degradation && rng.gen_bool(0.5);
+        let mut glyphs = Vec::with_capacity(chars.len());
         let mut cursor_x = 12.0_f32;
-        for ch in text.chars() {
+        for (idx, &ch) in chars.iter().enumerate() {
             let (metrics, bitmap) = font.rasterize(ch, px_size);
             glyphs.push((cursor_x, metrics, bitmap));
-            cursor_x += metrics.advance_width.max(px_size * 0.45);
+            let mut adv = metrics.advance_width.max(px_size * 0.45);
+            if tight_digraphs && is_code_digraph_start(ch, chars.get(idx + 1).copied()) {
+                adv *= rng.gen_range(0.65_f32..0.85_f32);
+            }
+            cursor_x += adv;
         }
         let width = ((cursor_x + 14.0).ceil() as usize).clamp(32, 1600);
         let (bg, fg) = theme_colors(opts.dark_theme, &mut rng);
@@ -405,6 +412,16 @@ impl Default for RenderOptions {
             apply_degradation: true,
         }
     }
+}
+
+fn is_code_digraph_start(a: char, b: Option<char>) -> bool {
+    matches!(
+        (a, b),
+        ('-' | '=', Some('>'))
+            | (':', Some(':'))
+            | ('!' | '<' | '>' | '+', Some('='))
+            | ('(', Some(')'))
+    )
 }
 
 fn blend_glyph(

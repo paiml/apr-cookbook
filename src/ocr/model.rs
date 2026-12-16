@@ -13,6 +13,7 @@ use crate::error::{CookbookError, Result};
 use aprender::format::v2::{AprV2Metadata, AprV2Reader, AprV2Writer};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -781,6 +782,15 @@ impl RecBase {
         self.forward_head_only(&feat, t_len, t_pad)
     }
 
+    /// Run parallel batch inference over `(input, width, w_pad)` tuples via `rayon`.
+    #[must_use]
+    pub fn forward_batch(&self, batch: &[(Vec<f32>, usize, usize)]) -> Vec<RecForwardOutput> {
+        batch
+            .par_iter()
+            .map(|(inp, w, wp)| self.forward(inp, *w, *wp))
+            .collect()
+    }
+
     /// Run `stem -> proj -> blocks[0..freeze_blocks]`.
     ///
     /// Returns `(feat, t_len, t_pad)` where `feat` has layout `[d, t_pad]` (channel-major).
@@ -895,20 +905,18 @@ impl RecBase {
             *e *= inv_t;
         }
 
-        // Linear head [t_len, d] -> [t_len, ncls]
+        // Linear head [t_len, d] -> [t_len, ncls] using 4x-unrolled dot product.
         let mut logits = vec![0.0_f32; t_len * ncls];
-        for t in 0..t_len {
-            let x_row = &normed[t * d..(t + 1) * d];
-            let l_row = &mut logits[t * ncls..(t + 1) * ncls];
-            for o in 0..ncls {
-                let w_row = &self.head_w[o * d..(o + 1) * d];
-                let mut acc = self.head_b[o];
-                for c in 0..d {
-                    acc += w_row[c] * x_row[c];
+        logits
+            .par_chunks_mut(ncls)
+            .enumerate()
+            .for_each(|(t, l_row)| {
+                let x_row = &normed[t * d..(t + 1) * d];
+                for o in 0..ncls {
+                    let w_row = &self.head_w[o * d..(o + 1) * d];
+                    l_row[o] = self.head_b[o] + dot_f32_unrolled(w_row, x_row);
                 }
-                l_row[o] = acc;
-            }
-        }
+            });
 
         // Ink head [d] -> [2]
         let mut ink = [self.ink_b[0], self.ink_b[1]];
@@ -1002,6 +1010,28 @@ impl RecBase {
 
         (loss, grads)
     }
+}
+
+#[inline]
+fn dot_f32_unrolled(a: &[f32], b: &[f32]) -> f32 {
+    let mut s0 = 0.0_f32;
+    let mut s1 = 0.0_f32;
+    let mut s2 = 0.0_f32;
+    let mut s3 = 0.0_f32;
+    let n = a.len().min(b.len());
+    let chunks = n / 4;
+    for i in 0..chunks {
+        let k = i * 4;
+        s0 += a[k] * b[k];
+        s1 += a[k + 1] * b[k + 1];
+        s2 += a[k + 2] * b[k + 2];
+        s3 += a[k + 3] * b[k + 3];
+    }
+    let mut rem = (s0 + s1) + (s2 + s3);
+    for i in (chunks * 4)..n {
+        rem += a[i] * b[i];
+    }
+    rem
 }
 
 #[inline]
@@ -1168,11 +1198,7 @@ fn linear_head_forward(
         let l_row = &mut logits[t * ncls..(t + 1) * ncls];
         for o in 0..ncls {
             let w_row = &head_w[o * d..(o + 1) * d];
-            let mut acc = head_b[o];
-            for c in 0..d {
-                acc += w_row[c] * x_row[c];
-            }
-            l_row[o] = acc;
+            l_row[o] = head_b[o] + dot_f32_unrolled(w_row, x_row);
         }
     }
     logits

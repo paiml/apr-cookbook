@@ -58,6 +58,9 @@ pub struct FinetuneReport {
     pub loss_final: f32,
     /// Mean CTC loss per epoch.
     pub epoch_losses: Vec<f32>,
+    /// Per-step mini-batch CTC loss history.
+    #[serde(default)]
+    pub step_losses: Vec<f32>,
     /// Total optimizer steps executed.
     pub total_steps: usize,
     /// Number of cached training samples.
@@ -264,6 +267,7 @@ pub fn finetune_tail(
             loss_initial: 0.0,
             loss_final: 0.0,
             epoch_losses: Vec::new(),
+            step_losses: Vec::new(),
             total_steps: 0,
             num_samples: cached.len(),
         };
@@ -288,6 +292,7 @@ pub fn finetune_tail(
     let mut step_idx = 0usize;
     let mut loss_initial: Option<f32> = None;
     let mut epoch_losses = Vec::with_capacity(cfg.epochs);
+    let mut step_losses = Vec::with_capacity(total_planned_steps);
 
     for _epoch in 0..cfg.epochs {
         for i in (1..indices.len()).rev() {
@@ -326,6 +331,7 @@ pub fn finetune_tail(
             if loss_initial.is_none() {
                 loss_initial = Some(mean_batch_loss);
             }
+            step_losses.push(mean_batch_loss);
             epoch_loss_sum += batch_loss_sum;
             epoch_count += chunk.len();
 
@@ -401,6 +407,7 @@ pub fn finetune_tail(
         loss_initial: init,
         loss_final: final_loss,
         epoch_losses,
+        step_losses,
         total_steps: step_idx,
         num_samples: cached.len(),
     }
