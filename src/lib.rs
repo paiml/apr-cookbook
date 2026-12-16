@@ -36,6 +36,7 @@ pub mod deployment_stack;
 pub mod error;
 pub mod explainable;
 pub mod finetune;
+pub mod ocr;
 pub mod recipe;
 
 pub use error::{CookbookError, Result};

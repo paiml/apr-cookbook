@@ -1,0 +1,35 @@
+metadata:
+  version: "1.0.0"
+  description: "Sovereign pure-Rust Pleias-OCR rec_base (2.79M) conversion, CTC fine-tuning, and publish gate contract"
+  author: "Pragmatic AI Labs (PAIML)"
+  upstream: "hf://PleIAs/Pleias-OCR/torch/rec_base.safetensors"
+  license: "MIT"
+
+equations:
+  ctc_loss:
+    formula: "L_CTC(Z, y) = -(1 / |y|) * log sum_{pi in B^{-1}(y)} prod_{t=1}^{T} softmax(Z_t)_{pi_t}"
+    invariants:
+      - "L_CTC >= 0 for all valid target sequences with T >= min_frames(y)"
+      - "Analytical gradient dL/dZ matches central finite differences within 2e-3"
+  anchor_regularized_adamw:
+    formula: "g_eff = dL/dtheta + lambda * (theta - theta_base)"
+    invariants:
+      - "Frozen visual stem + prefix blocks remain bit-identical to upstream rec_base"
+      - "Anchor term bounds drift from base Latin OCR representations"
+
+falsification_tests:
+  - id: FALSIFY-OCR-001
+    name: "Forward numerical parity with upstream PyTorch RecFast"
+    criterion: "max_abs_err(rust_logits, pytorch_logits) < 1e-4 on parity_sample.png"
+  - id: FALSIFY-OCR-002
+    name: "SafeTensors <-> APR v2 FP32 round-trip exactness"
+    criterion: "max_abs_err(orig_logits, apr_reloaded_logits) < 1e-6"
+  - id: FALSIFY-OCR-003
+    name: "Analytical CTC & tail backward gradient verification"
+    criterion: "max_abs_err(analytical_grad, numerical_grad) < 3e-3 across head, norm, and Conv1dBlock"
+  - id: FALSIFY-OCR-004
+    name: "Code/terminal CER improvement & anti-forgetting publish gate"
+    criterion: "finetuned_code_cer < base_code_cer AND (finetuned_latin_cer - base_latin_cer) <= 0.02"
+  - id: FALSIFY-OCR-005
+    name: "Offline IIUR determinism"
+    criterion: "cargo test --lib ocr:: and all pleias_ocr_* examples pass with zero network calls and identical outputs across runs"

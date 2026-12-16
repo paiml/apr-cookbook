@@ -1,0 +1,601 @@
+//! Pure-Rust synthetic code, terminal, TUI, and Latin line image renderer.
+//!
+//! Zero Python, zero `unsafe`: uses `fontdue` for TTF/OTF monospace fonts
+//! (`JetBrains Mono`, `Source Code Pro`, `DejaVu Sans Mono`, `Liberation Mono`,
+//! `Noto Sans Mono`, `Courier New`) with an embedded deterministic bitmap
+//! fallback so offline CI tests never depend on host fonts.
+
+use crate::error::{CookbookError, Result};
+use rand::rngs::StdRng;
+use rand::{Rng, SeedableRng};
+use std::fs::File;
+use std::io::BufWriter;
+use std::path::{Path, PathBuf};
+
+/// Canonical input height for `PleIAs/Pleias-OCR` `rec_base`.
+pub const LINE_HEIGHT: usize = 64;
+
+/// Grayscale line image (`height == 64`, `pixels.len() == height * width`).
+#[derive(Debug, Clone)]
+pub struct LineImage {
+    /// Grayscale pixel intensities in `0..=255` (0 = black, 255 = white).
+    pub pixels: Vec<u8>,
+    /// Line width in pixels.
+    pub width: usize,
+    /// Line height in pixels (always `64`).
+    pub height: usize,
+}
+
+impl LineImage {
+    /// Detect dark-background crops using the exact percentile heuristic from `pleias_ocr/rec.py`.
+    #[must_use]
+    pub fn is_dark_crop(&self) -> bool {
+        if self.pixels.len() <= 1 {
+            return false;
+        }
+        let mut hist = [0usize; 256];
+        for &p in &self.pixels {
+            hist[usize::from(p)] += 1;
+        }
+        let mut cum = [0usize; 256];
+        let mut acc = 0usize;
+        for i in 0..256 {
+            acc += hist[i];
+            cum[i] = acc;
+        }
+        let n = (self.pixels.len() - 1) as f64;
+        let find_q = |q: f64| -> i32 {
+            let target = (q * n + 1e-9).ceil() as usize;
+            cum.iter().position(|&c| c >= target).unwrap_or(255) as i32
+        };
+        let lo = find_q(0.02);
+        let med = find_q(0.50);
+        let hi = find_q(0.98);
+        (hi - med) > 2 * (med - lo) + 8
+    }
+
+    /// Normalize into `[64, w_pad]` FP32 tensor in `[0.0, 1.0]` (`1.0 - gray/255.0`),
+    /// automatically inverting dark-mode terminal crops to match `rec_base` polarity.
+    ///
+    /// Returns `(tensor, width, w_pad)`.
+    #[must_use]
+    pub fn to_model_input(&self, auto_invert_dark: bool) -> (Vec<f32>, usize, usize) {
+        let invert = auto_invert_dark && self.is_dark_crop();
+        let w = self.width.max(4);
+        let w_pad = w.div_ceil(4) * 4;
+        let mut out = vec![0.0_f32; LINE_HEIGHT * w_pad];
+        for y in 0..self.height.min(LINE_HEIGHT) {
+            for x in 0..self.width.min(w) {
+                let raw = self.pixels[y * self.width + x];
+                let g = if invert { 255 - raw } else { raw };
+                out[y * w_pad + x] = 1.0 - f32::from(g) / 255.0;
+            }
+        }
+        (out, w, w_pad)
+    }
+
+    /// Save grayscale line image as a PNG file.
+    pub fn save_png(&self, path: impl AsRef<Path>) -> Result<()> {
+        if let Some(parent) = path.as_ref().parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)?;
+            }
+        }
+        let file = File::create(path.as_ref())?;
+        let w = BufWriter::new(file);
+        let mut encoder = png::Encoder::new(w, self.width as u32, self.height as u32);
+        encoder.set_color(png::ColorType::Grayscale);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder
+            .write_header()
+            .map_err(|e| CookbookError::Io(std::io::Error::other(e.to_string())))?;
+        writer
+            .write_image_data(&self.pixels)
+            .map_err(|e| CookbookError::Io(std::io::Error::other(e.to_string())))?;
+        Ok(())
+    }
+
+    /// Load a PNG image and resize/pad to height `64` grayscale.
+    pub fn load_png(path: impl AsRef<Path>) -> Result<Self> {
+        let file = File::open(path.as_ref())?;
+        let decoder = png::Decoder::new(file);
+        let mut reader = decoder
+            .read_info()
+            .map_err(|e| CookbookError::invalid_format(format!("png decode: {e}")))?;
+        let mut buf = vec![0u8; reader.output_buffer_size()];
+        let info = reader
+            .next_frame(&mut buf)
+            .map_err(|e| CookbookError::invalid_format(format!("png frame: {e}")))?;
+        let raw = &buf[..info.buffer_size()];
+        let w = info.width as usize;
+        let h = info.height as usize;
+
+        let mut gray = vec![255u8; w * h];
+        match info.color_type {
+            png::ColorType::Grayscale => gray.copy_from_slice(&raw[..w * h]),
+            png::ColorType::GrayscaleAlpha => {
+                for i in 0..w * h {
+                    gray[i] = raw[i * 2];
+                }
+            }
+            png::ColorType::Rgb => {
+                for i in 0..w * h {
+                    let r = f32::from(raw[i * 3]);
+                    let g = f32::from(raw[i * 3 + 1]);
+                    let b = f32::from(raw[i * 3 + 2]);
+                    gray[i] = (0.299 * r + 0.587 * g + 0.114 * b).clamp(0.0, 255.0) as u8;
+                }
+            }
+            png::ColorType::Rgba => {
+                for i in 0..w * h {
+                    let r = f32::from(raw[i * 4]);
+                    let g = f32::from(raw[i * 4 + 1]);
+                    let b = f32::from(raw[i * 4 + 2]);
+                    gray[i] = (0.299 * r + 0.587 * g + 0.114 * b).clamp(0.0, 255.0) as u8;
+                }
+            }
+            other @ png::ColorType::Indexed => {
+                return Err(CookbookError::invalid_format(format!(
+                    "unsupported PNG color type: {other:?}"
+                )));
+            }
+        }
+
+        if h == LINE_HEIGHT {
+            return Ok(Self {
+                pixels: gray,
+                width: w,
+                height: LINE_HEIGHT,
+            });
+        }
+        // Bilinear resize to height = 64 preserving aspect ratio.
+        let new_w = ((w as f32 * LINE_HEIGHT as f32) / h.max(1) as f32)
+            .round()
+            .clamp(8.0, 4096.0) as usize;
+        Ok(resize_bilinear(&gray, w, h, new_w, LINE_HEIGHT))
+    }
+}
+
+/// Collection of loaded TTF/OTF monospace fonts with deterministic fallback.
+pub struct FontBank {
+    fonts: Vec<(String, fontdue::Font)>,
+}
+
+impl FontBank {
+    /// Discover and load standard monospace fonts from the host system.
+    #[must_use]
+    pub fn discover_system_monospace() -> Self {
+        let home = std::env::var("HOME").unwrap_or_default();
+        let candidates = [
+            format!("{home}/.local/share/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf"),
+            format!("{home}/.local/share/fonts/SourceCodePro-Regular.otf"),
+            format!("{home}/.local/share/fonts/SourceCodePro-Semibold.otf"),
+            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf".to_string(),
+            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf".to_string(),
+            "/usr/share/fonts/truetype/liberation2/LiberationMono-Regular.ttf".to_string(),
+            "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf".to_string(),
+            "/usr/share/fonts/truetype/noto/NotoSansMono-Regular.ttf".to_string(),
+            "/usr/share/fonts/truetype/noto/NotoSansMono-Bold.ttf".to_string(),
+            "/usr/share/fonts/truetype/msttcorefonts/Courier_New.ttf".to_string(),
+            "/usr/share/fonts/truetype/msttcorefonts/Andale_Mono.ttf".to_string(),
+        ];
+        Self::from_paths(&candidates)
+    }
+
+    /// Load fonts from explicit paths, silently skipping missing or unreadable files.
+    #[must_use]
+    pub fn from_paths(paths: &[String]) -> Self {
+        let mut fonts = Vec::new();
+        for p in paths {
+            let path = Path::new(p);
+            if let Ok(bytes) = std::fs::read(path) {
+                if let Ok(font) = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default())
+                {
+                    let name = path
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("mono")
+                        .to_string();
+                    fonts.push((name, font));
+                }
+            }
+        }
+        Self { fonts }
+    }
+
+    /// Empty bank that always uses the embedded deterministic pixel rasterizer (for hermetic tests).
+    #[must_use]
+    pub fn bitmap_only() -> Self {
+        Self { fonts: Vec::new() }
+    }
+
+    /// Number of loaded TrueType/OpenType fonts.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.fonts.len()
+    }
+
+    /// True if no system TTF/OTF fonts were loaded (fallback bitmap mode).
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.fonts.is_empty()
+    }
+
+    /// Names of loaded fonts.
+    #[must_use]
+    pub fn font_names(&self) -> Vec<String> {
+        self.fonts.iter().map(|(n, _)| n.clone()).collect()
+    }
+
+    /// Render a single line of text with deterministic styling and optional slide/video degradation.
+    #[must_use]
+    pub fn render_line(&self, text: &str, opts: &RenderOptions, seed: u64) -> LineImage {
+        let mut rng = StdRng::seed_from_u64(seed);
+        if self.fonts.is_empty() {
+            return render_bitmap_fallback(text, opts, &mut rng);
+        }
+        let font_idx = opts
+            .font_index
+            .unwrap_or_else(|| rng.gen_range(0..self.fonts.len()))
+            % self.fonts.len();
+        let (_, font) = &self.fonts[font_idx];
+        let px_size = opts
+            .font_size
+            .unwrap_or_else(|| rng.gen_range(28.0_f32..42.0_f32));
+
+        // Measure glyphs and lay them out horizontally.
+        let mut glyphs = Vec::with_capacity(text.len());
+        let mut cursor_x = 12.0_f32;
+        for ch in text.chars() {
+            let (metrics, bitmap) = font.rasterize(ch, px_size);
+            glyphs.push((cursor_x, metrics, bitmap));
+            cursor_x += metrics.advance_width.max(px_size * 0.45);
+        }
+        let width = ((cursor_x + 14.0).ceil() as usize).clamp(32, 1600);
+        let (bg, fg) = theme_colors(opts.dark_theme, &mut rng);
+        let mut pixels = vec![bg; LINE_HEIGHT * width];
+
+        let baseline = opts
+            .baseline_y
+            .unwrap_or_else(|| rng.gen_range(43.0_f32..49.0_f32));
+        for (gx, metrics, bitmap) in &glyphs {
+            blend_glyph(&mut pixels, width, *gx, baseline, metrics, bitmap, fg);
+        }
+
+        let mut img = LineImage {
+            pixels,
+            width,
+            height: LINE_HEIGHT,
+        };
+        if opts.apply_degradation {
+            apply_video_slide_degradation(&mut img, &mut rng);
+        }
+        img
+    }
+}
+
+/// Options controlling synthetic line rendering.
+#[derive(Debug, Clone)]
+pub struct RenderOptions {
+    /// Specific font index into `FontBank` (`None` = random from seed).
+    pub font_index: Option<usize>,
+    /// Font size in pixels (`None` = random in `28..42`).
+    pub font_size: Option<f32>,
+    /// Baseline Y coordinate (`None` = random in `43..49`).
+    pub baseline_y: Option<f32>,
+    /// Render with a dark terminal/IDE background (`true`) or light background (`false`).
+    pub dark_theme: bool,
+    /// Apply slide/video compression artifacts (blur, downscale, noise).
+    pub apply_degradation: bool,
+}
+
+impl Default for RenderOptions {
+    fn default() -> Self {
+        Self {
+            font_index: None,
+            font_size: None,
+            baseline_y: None,
+            dark_theme: false,
+            apply_degradation: true,
+        }
+    }
+}
+
+fn blend_glyph(
+    pixels: &mut [u8],
+    width: usize,
+    gx: f32,
+    baseline: f32,
+    metrics: &fontdue::Metrics,
+    bitmap: &[u8],
+    fg: u8,
+) {
+    let x0 = (gx + metrics.xmin as f32).round() as isize;
+    let y0 = (baseline - metrics.height as f32 - metrics.ymin as f32).round() as isize;
+    for row in 0..metrics.height {
+        let py = y0 + row as isize;
+        if py < 0 || py >= LINE_HEIGHT as isize {
+            continue;
+        }
+        for col in 0..metrics.width {
+            let px = x0 + col as isize;
+            if px < 0 || px >= width as isize {
+                continue;
+            }
+            let cov = f32::from(bitmap[row * metrics.width + col]) / 255.0;
+            if cov > 0.0 {
+                let idx = (py as usize) * width + (px as usize);
+                let cur = f32::from(pixels[idx]);
+                pixels[idx] = (cur * (1.0 - cov) + f32::from(fg) * cov).clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+}
+
+fn theme_colors(dark_theme: bool, rng: &mut StdRng) -> (u8, u8) {
+    if dark_theme {
+        let bg = rng.gen_range(10u8..36u8);
+        let fg = rng.gen_range(185u8..250u8);
+        (bg, fg)
+    } else {
+        let bg = rng.gen_range(235u8..255u8);
+        let fg = rng.gen_range(0u8..45u8);
+        (bg, fg)
+    }
+}
+
+fn apply_video_slide_degradation(img: &mut LineImage, rng: &mut StdRng) {
+    // 1. Optional gentle 3x3 blur (simulates 720p/1080p video downscaling).
+    if rng.gen_bool(0.45) {
+        let w = img.width;
+        let h = img.height;
+        let src = img.pixels.clone();
+        for y in 1..h - 1 {
+            for x in 1..w - 1 {
+                let sum = u32::from(src[(y - 1) * w + x])
+                    + u32::from(src[(y + 1) * w + x])
+                    + u32::from(src[y * w + (x - 1)])
+                    + u32::from(src[y * w + (x + 1)])
+                    + 4 * u32::from(src[y * w + x]);
+                img.pixels[y * w + x] = (sum / 8) as u8;
+            }
+        }
+    }
+    // 2. Mild additive Gaussian-like noise + quantization (simulates JPEG/H.264 blocks).
+    if rng.gen_bool(0.5) {
+        let amp = rng.gen_range(2i16..7i16);
+        for p in &mut img.pixels {
+            let n = rng.gen_range(-amp..=amp);
+            *p = (i16::from(*p) + n).clamp(0, 255) as u8;
+        }
+    }
+}
+
+fn render_bitmap_fallback(text: &str, opts: &RenderOptions, rng: &mut StdRng) -> LineImage {
+    let char_w = 12usize;
+    let width = (text.chars().count() * char_w + 24).clamp(32, 1600);
+    let (bg, fg) = theme_colors(opts.dark_theme, rng);
+    let mut pixels = vec![bg; LINE_HEIGHT * width];
+    for (idx, ch) in text.chars().enumerate() {
+        let code = ch as u32;
+        if ch == ' ' {
+            continue;
+        }
+        let x0 = 12 + idx * char_w;
+        // Deterministic distinct vertical/horizontal stroke signature per ASCII code.
+        for row in 0..24usize {
+            for col in 0..8usize {
+                let hash = code
+                    .wrapping_mul(2_654_435_761)
+                    .wrapping_add((row as u32) * 31 + (col as u32) * 17);
+                if (hash >> 24).trailing_zeros() >= 2 {
+                    let py = 20 + row;
+                    let px = x0 + col;
+                    if px < width && py < LINE_HEIGHT {
+                        pixels[py * width + px] = fg;
+                    }
+                }
+            }
+        }
+    }
+    LineImage {
+        pixels,
+        width,
+        height: LINE_HEIGHT,
+    }
+}
+
+fn resize_bilinear(src: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> LineImage {
+    let mut out = vec![255u8; dw * dh];
+    let sx_scale = sw as f32 / dw.max(1) as f32;
+    let sy_scale = sh as f32 / dh.max(1) as f32;
+    for y in 0..dh {
+        let fy = (y as f32 + 0.5) * sy_scale - 0.5;
+        let y0 = (fy.floor() as isize).clamp(0, sh as isize - 1) as usize;
+        let y1 = (y0 + 1).min(sh - 1);
+        let wy = (fy - y0 as f32).clamp(0.0, 1.0);
+        for x in 0..dw {
+            let fx = (x as f32 + 0.5) * sx_scale - 0.5;
+            let x0 = (fx.floor() as isize).clamp(0, sw as isize - 1) as usize;
+            let x1 = (x0 + 1).min(sw - 1);
+            let wx = (fx - x0 as f32).clamp(0.0, 1.0);
+            let p00 = f32::from(src[y0 * sw + x0]);
+            let p01 = f32::from(src[y0 * sw + x1]);
+            let p10 = f32::from(src[y1 * sw + x0]);
+            let p11 = f32::from(src[y1 * sw + x1]);
+            let top = p00 * (1.0 - wx) + p01 * wx;
+            let bot = p10 * (1.0 - wx) + p11 * wx;
+            out[y * dw + x] = (top * (1.0 - wy) + bot * wy).clamp(0.0, 255.0) as u8;
+        }
+    }
+    LineImage {
+        pixels: out,
+        width: dw,
+        height: dh,
+    }
+}
+
+/// Curated hard code/terminal/TUI lines targeting known OCR failure modes
+/// (`0/O`, `1/l/I`, `->`, `=>`, `::`, `<()>`, `&mut`, `'a`, CLI flags, `cargo`/`apr` output).
+#[must_use]
+pub fn builtin_code_terminal_lines() -> Vec<String> {
+    vec![
+        "fn main() -> Result<()> {".to_string(),
+        "pub fn run(cfg: &mut Config) -> Result<Vec<f32>> {".to_string(),
+        "let mut ctx = RecipeContext::new(\"pleias_ocr_code\")?;".to_string(),
+        "impl<'a> Iterator for TokenIter<'a> {".to_string(),
+        "match status { Ok(0) => true, Err(e) => return Err(e) }".to_string(),
+        "assert_eq!(x0, 0x00FF_1010_u32); // O vs 0, l vs 1 vs I".to_string(),
+        "cargo test --all-features -- --nocapture".to_string(),
+        "cargo clippy --all-targets -- -D warnings".to_string(),
+        "apr finetune base.apr --method lora --rank 16 -o out/".to_string(),
+        "apr publish ./release paiml/pleias-ocr-code-apr --license mit".to_string(),
+        "error[E0308]: mismatched types -> expected `usize`, found `i32`".to_string(),
+        "test result: ok. 42 passed; 0 failed; 0 ignored; 0.18s".to_string(),
+        "for (i, &val) in slice.iter().enumerate() { sum += val; }".to_string(),
+        "def decode_ctc(logits: np.ndarray, blank: int = 0) -> str:".to_string(),
+        "curl -sSL https://huggingface.co/paiml/pleias-ocr-code-apr".to_string(),
+        "git checkout -b feat/pleias-ocr-code-apr main".to_string(),
+        "#[derive(Debug, Clone, PartialEq, Eq, Serialize)]".to_string(),
+        "if idx != prev && idx > 1 { out.push_str(&chars[idx - 2]); }".to_string(),
+        "let inv_std = 1.0_f32 / (var + 1e-5_f32).sqrt();".to_string(),
+        "pmat analyze tdg --path . --min-grade A".to_string(),
+        "cbtop | GPU: RTX 4090 | 98.4% | 142.7 tok/s | 0.41 ms".to_string(),
+        "export RUSTFLAGS=\"-C target-cpu=native\" && cargo build --release".to_string(),
+        "Vec::<Option<(usize, f32)>>::with_capacity(1024)".to_string(),
+        "Result<HashMap<String, Vec<u8>>, CookbookError>".to_string(),
+    ]
+}
+
+/// Curated general Latin prose lines used as an anti-forgetting control set.
+#[must_use]
+pub fn builtin_general_latin_lines() -> Vec<String> {
+    vec![
+        "The quick brown fox jumps over the lazy dog.".to_string(),
+        "Sovereign AI requires reproducible, verifiable software artifacts.".to_string(),
+        "Optical character recognition converts scanned pages into text.".to_string(),
+        "Every model checkpoint is validated against deterministic benchmarks.".to_string(),
+        "Modern compilers optimize tight loops for vector execution units.".to_string(),
+        "In 2026, lightweight neural networks run efficiently on edge devices.".to_string(),
+        "Quality gates prevent regressions before code reaches production.".to_string(),
+        "Scientific papers combine equations, tables, and structured prose.".to_string(),
+        "Clear documentation helps engineers reproduce experimental results.".to_string(),
+        "Zero-dependency binaries simplify deployment across Linux and macOS.".to_string(),
+        "Modular pipelines separate detection, routing, and line recognition.".to_string(),
+        "Pragmatic engineering favors measurable evidence over speculation.".to_string(),
+    ]
+}
+
+fn is_interesting_code_line(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.len() < 12 || trimmed.len() > 72 {
+        return None;
+    }
+    if trimmed.starts_with("//") || trimmed.starts_with("///") {
+        return None;
+    }
+    if !trimmed.bytes().all(|b| (32..=126).contains(&b)) {
+        return None;
+    }
+    let has_punct = trimmed.chars().any(|c| {
+        matches!(
+            c,
+            '(' | ')' | '{' | '}' | ':' | '-' | '=' | '<' | '>' | '&' | '[' | ']'
+        )
+    });
+    has_punct.then(|| trimmed.to_string())
+}
+
+/// Mine clean printable-ASCII source lines from a Rust/Python/Markdown directory tree.
+#[must_use]
+pub fn mine_code_lines(root: impl AsRef<Path>, max_lines: usize, seed: u64) -> Vec<String> {
+    let mut files = Vec::new();
+    collect_source_files(root.as_ref(), &mut files);
+    files.sort();
+
+    let mut lines = builtin_code_terminal_lines();
+    for path in files {
+        if let Ok(content) = std::fs::read_to_string(&path) {
+            lines.extend(content.lines().filter_map(is_interesting_code_line));
+        }
+    }
+
+    let mut rng = StdRng::seed_from_u64(seed);
+    for i in (1..lines.len()).rev() {
+        let j = rng.gen_range(0..=i);
+        lines.swap(i, j);
+    }
+    lines.truncate(max_lines);
+    lines
+}
+
+fn collect_source_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            if matches!(name, "target" | ".git" | ".pmat" | "node_modules") {
+                continue;
+            }
+            collect_source_files(&path, out);
+        } else if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
+            if matches!(ext, "rs" | "py" | "sh" | "toml") {
+                out.push(path);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dark_crop_detection_and_inversion_work() {
+        let bank = FontBank::bitmap_only();
+        let dark = bank.render_line(
+            "fn main() -> Result<()>",
+            &RenderOptions {
+                dark_theme: true,
+                apply_degradation: false,
+                ..Default::default()
+            },
+            1,
+        );
+        let light = bank.render_line(
+            "fn main() -> Result<()>",
+            &RenderOptions {
+                dark_theme: false,
+                apply_degradation: false,
+                ..Default::default()
+            },
+            2,
+        );
+        assert!(dark.is_dark_crop(), "dark theme should be detected");
+        assert!(!light.is_dark_crop(), "light theme should not be dark");
+
+        let (t_dark, w, w_pad) = dark.to_model_input(true);
+        assert_eq!(w_pad % 4, 0);
+        assert!(w_pad >= w);
+        assert_eq!(t_dark.len(), LINE_HEIGHT * w_pad);
+        // After inversion, background pixels should be near 0.0 (not 1.0).
+        let mean: f32 = t_dark.iter().sum::<f32>() / t_dark.len() as f32;
+        assert!(
+            mean < 0.3,
+            "inverted dark crop background should be ~0, got {mean}"
+        );
+    }
+
+    #[test]
+    fn render_is_deterministic_for_same_seed() {
+        let bank = FontBank::bitmap_only();
+        let opts = RenderOptions::default();
+        let a = bank.render_line("cargo test --all-features", &opts, 99);
+        let b = bank.render_line("cargo test --all-features", &opts, 99);
+        assert_eq!(a.width, b.width);
+        assert_eq!(a.pixels, b.pixels);
+    }
+}

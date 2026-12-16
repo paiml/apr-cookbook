@@ -1,0 +1,128 @@
+{
+  "schema": "apr-ocr-eval-receipt/v1",
+  "model_name": "paiml/pleias-ocr-code-apr",
+  "upstream_source": "hf://PleIAs/Pleias-OCR/torch/rec_base.safetensors",
+  "base_code_metrics": {
+    "num_lines": 120,
+    "cer": 0.015712113532691332,
+    "wer": 0.12476370510396975,
+    "exact_match_rate": 0.6833333333333333,
+    "hard_punct_cer": 0.037800687285223365,
+    "mean_confidence": 0.988055843114853
+  },
+  "finetuned_code_metrics": {
+    "num_lines": 120,
+    "cer": 0.0017739483020780538,
+    "wer": 0.011342155009451797,
+    "exact_match_rate": 0.9666666666666667,
+    "hard_punct_cer": 0.003436426116838488,
+    "mean_confidence": 0.9962234189112981
+  },
+  "base_latin_metrics": {
+    "num_lines": 8,
+    "cer": 0.009363295880149813,
+    "wer": 0.015384615384615385,
+    "exact_match_rate": 0.875,
+    "hard_punct_cer": 0.0,
+    "mean_confidence": 0.9973984584212303
+  },
+  "finetuned_latin_metrics": {
+    "num_lines": 8,
+    "cer": 0.009363295880149813,
+    "wer": 0.015384615384615385,
+    "exact_match_rate": 0.875,
+    "hard_punct_cer": 0.045454545454545456,
+    "mean_confidence": 0.9975407347083092
+  },
+  "code_cer_delta": -0.013938165230613277,
+  "hard_punct_cer_delta": -0.034364261168384876,
+  "latin_cer_regression": 0.0,
+  "max_allowed_latin_regression": 0.02,
+  "gate_passed": true,
+  "sample_comparisons": [
+    {
+      "ground_truth": "fn main() -> Result<()> {",
+      "base_pred": "fn main() > Result<()> {",
+      "finetuned_pred": "fn main() -> Result<()> {",
+      "base_cer": 0.04,
+      "finetuned_cer": 0.0
+    },
+    {
+      "ground_truth": "let mut ctx = RecipeContext::new(\"pleias_ocr_code\")?;",
+      "base_pred": "let mut ctx = RecipeContext::new(\"pleias_ocr_code\");",
+      "finetuned_pred": "let mut ctx = RecipeContext::new(\"pleias_ocr_code\")?;",
+      "base_cer": 0.018867924528301886,
+      "finetuned_cer": 0.0
+    },
+    {
+      "ground_truth": "match status { Ok(0) => true, Err(e) => return Err(e) }",
+      "base_pred": "match status { 0k(0) > true, Err(e) > return Err(e) }",
+      "finetuned_pred": "match status { Ok(0) => true, Err(e) => return Err(e) }",
+      "base_cer": 0.05454545454545454,
+      "finetuned_cer": 0.0
+    },
+    {
+      "ground_truth": "cargo test --all-features -- --nocapture",
+      "base_pred": "cargo test --all-features -- --nocapture",
+      "finetuned_pred": "cargo test --all-features -- --nocapture",
+      "base_cer": 0.0,
+      "finetuned_cer": 0.0
+    },
+    {
+      "ground_truth": "apr finetune base.apr --method lora --rank 16 -o out/",
+      "base_pred": "apr finetune base.apr --method lora --rank 16 -o out/",
+      "finetuned_pred": "apr finetune base.apr --method lora --rank 16 -o out/",
+      "base_cer": 0.0,
+      "finetuned_cer": 0.0
+    },
+    {
+      "ground_truth": "error[E0308]: mismatched types -> expected `usize`, found `i32`",
+      "base_pred": "error[E0308]: mismatched types -> expected `usize’, found `i32⁻",
+      "finetuned_pred": "error[E0308]: mismatched types -> expected `usize`, found `i32`",
+      "base_cer": 0.031746031746031744,
+      "finetuned_cer": 0.0
+    },
+    {
+      "ground_truth": "for (i, &val) in slice.iter().enumerate() { sum += val; }",
+      "base_pred": "for (i, &val) in slice.iter().enumerate() { sum = val; }",
+      "finetuned_pred": "for (i, &val) in slice.iter().enumerate() { sum += val; }",
+      "base_cer": 0.017543859649122806,
+      "finetuned_cer": 0.0
+    },
+    {
+      "ground_truth": "curl -sSL https://huggingface.co/paiml/pleias-ocr-code-apr",
+      "base_pred": "curl -sSL https://huggingface.co/paiml/pleias-ocr-code-apr",
+      "finetuned_pred": "curl -sSL https://huggingface.co/paiml/pleias-ocr-code-apr",
+      "base_cer": 0.0,
+      "finetuned_cer": 0.0
+    },
+    {
+      "ground_truth": "#[derive(Debug, Clone, PartialEq, Eq, Serialize)]",
+      "base_pred": "#[derive(Debug, Clone, PartialEq, Eq, Serialize)]",
+      "finetuned_pred": "#[derive(Debug, Clone, PartialEq, Eq, Serialize)]",
+      "base_cer": 0.0,
+      "finetuned_cer": 0.0
+    },
+    {
+      "ground_truth": "let inv_std = 1.0_f32 / (var + 1e-5_f32).sqrt();",
+      "base_pred": "let inv std = 1.0_f32 / (var + 1e-5_f32).sqrt();",
+      "finetuned_pred": "let inv_std = 1.0_f32 / (var + 1e-5_f32).sqrt();",
+      "base_cer": 0.020833333333333332,
+      "finetuned_cer": 0.0
+    },
+    {
+      "ground_truth": "cbtop | GPU: RTX 4090 | 98.4% | 142.7 tok/s | 0.41 ms",
+      "base_pred": "cbtop | GPU: RTX 4090 | 98.4% | 142.7 tok/s | 0.41 ms",
+      "finetuned_pred": "cbtop | GPU: RTX 4090 | 98.4% | 142.7 tok/s | 0.41 ms",
+      "base_cer": 0.0,
+      "finetuned_cer": 0.0
+    },
+    {
+      "ground_truth": "Vec::<Option<(usize, f32)>>::with_capacity(1024)",
+      "base_pred": "Vec::<Option< (usize, f32)>>::with_capacity (1024)",
+      "finetuned_pred": "Vec::<Option<(usize, f32)>>::with_capacity(1024)",
+      "base_cer": 0.041666666666666664,
+      "finetuned_cer": 0.0
+    }
+  ]
+}
