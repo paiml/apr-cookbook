@@ -110,6 +110,9 @@ zstd = "0.13.3"
 ed25519-dalek = "3"
 # Rayon for the MoE dispatch parallelism bench (PMAT-085)
 rayon = "1.10"
+# Pure-Rust font rasterization and PNG I/O for sovereign OCR recipes
+fontdue = "0.9"
+png = "0.17"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
@@ -7871,3 +7874,21 @@ path = "examples/finetune/t4_gspo.rs"
 [[example]]
 name = "t4_mpo"
 path = "examples/finetune/t4_mpo.rs"
+
+# --- Sovereign OCR: Pleias-OCR rec_base (2.79M) fine-tuning & conversion ---
+
+[[example]]
+name = "pleias_ocr_convert"
+path = "examples/ocr/pleias_ocr_convert.rs"
+
+[[example]]
+name = "pleias_ocr_infer"
+path = "examples/ocr/pleias_ocr_infer.rs"
+
+[[example]]
+name = "pleias_ocr_finetune"
+path = "examples/ocr/pleias_ocr_finetune.rs"
+
+[[example]]
+name = "pleias_ocr_eval"
+path = "examples/ocr/pleias_ocr_eval.rs"

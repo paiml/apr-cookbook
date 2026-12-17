@@ -33,6 +33,7 @@ const CONTRACT_FILES: &[&str] = &[
     // #477: README.md as a readme:Readme SHACL shape (pv-readme --check).
     "readme-root.yaml",
     "flash-attention-v1.yaml",
+    "pleias-ocr-code-v1.yaml",
     // architecture-demos (PMAT-300+): one per family + cross-family detector (PMAT-309).
     "inference-arch-alias-resolver-v1.yaml",
     "inference-arch-compare-v1.yaml",

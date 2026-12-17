@@ -506,6 +506,10 @@
 
 - [Overview](./contracts-macros/overview.md)
 
+# Sovereign OCR (Pleias-OCR)
+
+- [Code & Terminal OCR (`pleias-ocr-code-apr`)](./recipes/ocr-pleias-code.md)
+
 ---
 
 # Reference
