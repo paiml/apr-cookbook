@@ -103,104 +103,183 @@ impl LineImage {
     }
 
     /// Load a PNG image and resize/pad to height `64` grayscale.
+    /// Returns `(LineImage, original_height)` via `load_png_with_meta`, or `LineImage` here.
     pub fn load_png(path: impl AsRef<Path>) -> Result<Self> {
+        let (img, _) = Self::load_png_with_orig_height(path)?;
+        Ok(img)
+    }
+
+    /// Load a PNG image resized to height `64`, also returning the original pixel height.
+    pub fn load_png_with_orig_height(path: impl AsRef<Path>) -> Result<(Self, usize)> {
         let (gray, w, h) = decode_png_gray(path.as_ref())?;
         if h == LINE_HEIGHT {
-            return Ok(Self {
-                pixels: gray,
-                width: w,
-                height: LINE_HEIGHT,
-            });
+            return Ok((
+                Self {
+                    pixels: gray,
+                    width: w,
+                    height: LINE_HEIGHT,
+                },
+                h,
+            ));
         }
         let new_w = ((w as f32 * LINE_HEIGHT as f32) / h.max(1) as f32)
             .round()
             .clamp(8.0, 4096.0) as usize;
-        Ok(resize_bilinear(&gray, w, h, new_w, LINE_HEIGHT))
+        let resized = resize_line(&gray, w, h, new_w, LINE_HEIGHT);
+        Ok((resized, h))
     }
 }
 
 fn decode_png_gray(path: &Path) -> Result<(Vec<u8>, usize, usize)> {
-    let file = File::open(path)?;
-    let decoder = png::Decoder::new(file);
-    let mut reader = decoder
-        .read_info()
-        .map_err(|e| CookbookError::invalid_format(format!("png decode: {e}")))?;
+    let file = File::open(path).map_err(|e| {
+        CookbookError::invalid_format(format!("failed to open image `{}`: {e}", path.display()))
+    })?;
+    let mut decoder = png::Decoder::new(file);
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = decoder.read_info().map_err(|e| {
+        CookbookError::invalid_format(format!(
+            "failed to decode PNG `{}` (only PNG images are supported): {e}",
+            path.display()
+        ))
+    })?;
     let mut buf = vec![0u8; reader.output_buffer_size()];
-    let info = reader
-        .next_frame(&mut buf)
-        .map_err(|e| CookbookError::invalid_format(format!("png frame: {e}")))?;
+    let info = reader.next_frame(&mut buf).map_err(|e| {
+        CookbookError::invalid_format(format!(
+            "failed to read PNG frame `{}`: {e}",
+            path.display()
+        ))
+    })?;
     let raw = &buf[..info.buffer_size()];
     let w = info.width as usize;
     let h = info.height as usize;
+    let gray = convert_pixels_to_gray(raw, w, h, info.color_type)?;
+    Ok((gray, w, h))
+}
 
-    let mut gray = vec![255u8; w * h];
-    match info.color_type {
-        png::ColorType::Grayscale => gray.copy_from_slice(&raw[..w * h]),
+fn convert_pixels_to_gray(
+    raw: &[u8],
+    w: usize,
+    h: usize,
+    color_type: png::ColorType,
+) -> Result<Vec<u8>> {
+    let n = w * h;
+    let mut gray = vec![255u8; n];
+    match color_type {
+        png::ColorType::Grayscale => {
+            if raw.len() < n {
+                return Err(CookbookError::invalid_format(
+                    "PNG grayscale buffer shorter than width*height".to_string(),
+                ));
+            }
+            gray.copy_from_slice(&raw[..n]);
+        }
         png::ColorType::GrayscaleAlpha => {
-            for i in 0..w * h {
-                gray[i] = raw[i * 2];
+            for i in 0..n {
+                let g = f32::from(raw[i * 2]);
+                let a = f32::from(raw[i * 2 + 1]) / 255.0;
+                gray[i] = (255.0 * (1.0 - a) + g * a).clamp(0.0, 255.0) as u8;
             }
         }
         png::ColorType::Rgb => {
-            for i in 0..w * h {
-                let r = f32::from(raw[i * 3]);
-                let g = f32::from(raw[i * 3 + 1]);
-                let b = f32::from(raw[i * 3 + 2]);
-                gray[i] = (0.299 * r + 0.587 * g + 0.114 * b).clamp(0.0, 255.0) as u8;
+            for i in 0..n {
+                let luma = 0.299 * f32::from(raw[i * 3])
+                    + 0.587 * f32::from(raw[i * 3 + 1])
+                    + 0.114 * f32::from(raw[i * 3 + 2]);
+                gray[i] = luma.clamp(0.0, 255.0) as u8;
             }
         }
         png::ColorType::Rgba => {
-            for i in 0..w * h {
-                let r = f32::from(raw[i * 4]);
-                let g = f32::from(raw[i * 4 + 1]);
-                let b = f32::from(raw[i * 4 + 2]);
-                gray[i] = (0.299 * r + 0.587 * g + 0.114 * b).clamp(0.0, 255.0) as u8;
+            for i in 0..n {
+                let luma = 0.299 * f32::from(raw[i * 4])
+                    + 0.587 * f32::from(raw[i * 4 + 1])
+                    + 0.114 * f32::from(raw[i * 4 + 2]);
+                let a = f32::from(raw[i * 4 + 3]) / 255.0;
+                gray[i] = (255.0 * (1.0 - a) + luma * a).clamp(0.0, 255.0) as u8;
             }
         }
         other @ png::ColorType::Indexed => {
             return Err(CookbookError::invalid_format(format!(
-                "unsupported PNG color type: {other:?}"
+                "unexpected PNG color type after EXPAND: {other:?}"
             )));
         }
     }
-    Ok((gray, w, h))
+    Ok(gray)
 }
 
 /// Segment a multi-line grayscale screenshot (light or dark background) into
-/// individual height-64 `LineImage` crops via horizontal ink projection.
+/// individual height-64 `LineImage` crops via adaptive horizontal ink projection.
+///
+/// Automatically suppresses static vertical window borders/scrollbars (`>80%` ink columns)
+/// and trims horizontal whitespace margins per detected text band.
 #[must_use]
 pub fn segment_lines(gray: &[u8], width: usize, height: usize) -> Vec<LineImage> {
     if width == 0 || height == 0 || gray.len() < width * height {
         return Vec::new();
     }
-    let probe = LineImage {
-        pixels: gray[..width * height].to_vec(),
-        width,
-        height,
-    };
-    let dark = probe.is_dark_crop();
+    let bg_med = median_pixel(&gray[..width * height]);
+    let fg_mask = compute_fg_mask(&gray[..width * height], width, height, bg_med);
+
     let mut row_ink = vec![0usize; height];
     for y in 0..height {
-        let row = &gray[y * width..(y + 1) * width];
-        row_ink[y] = row
-            .iter()
-            .filter(|&&p| if dark { p > 90 } else { p < 170 })
-            .count();
+        let row = &fg_mask[y * width..(y + 1) * width];
+        row_ink[y] = row.iter().filter(|&&v| v).count();
     }
 
-    let min_ink = (width / 200).max(2);
+    let min_ink = (width / 250).max(2);
     let bands = find_ink_bands(&row_ink, min_ink);
     if bands.is_empty() {
         let new_w = ((width as f32 * LINE_HEIGHT as f32) / height.max(1) as f32)
             .round()
             .clamp(8.0, 4096.0) as usize;
-        return vec![resize_bilinear(gray, width, height, new_w, LINE_HEIGHT)];
+        return vec![resize_line(gray, width, height, new_w, LINE_HEIGHT)];
     }
 
     bands
         .into_iter()
-        .map(|(y0, y1)| crop_and_resize_band(gray, width, height, y0, y1))
+        .map(|(y0, y1)| crop_and_resize_band(gray, &fg_mask, width, height, y0, y1))
         .collect()
+}
+
+fn median_pixel(pixels: &[u8]) -> u8 {
+    let mut hist = [0usize; 256];
+    for &p in pixels {
+        hist[usize::from(p)] += 1;
+    }
+    let half = pixels.len() / 2;
+    let mut acc = 0usize;
+    for (val, &cnt) in hist.iter().enumerate() {
+        acc += cnt;
+        if acc >= half {
+            return val as u8;
+        }
+    }
+    255
+}
+
+fn compute_fg_mask(gray: &[u8], width: usize, height: usize, bg_med: u8) -> Vec<bool> {
+    let mut mask = vec![false; width * height];
+    let mut col_ink = vec![0usize; width];
+    for y in 0..height {
+        for x in 0..width {
+            let diff = gray[y * width + x].abs_diff(bg_med);
+            if diff > 28 {
+                mask[y * width + x] = true;
+                col_ink[x] += 1;
+            }
+        }
+    }
+    // Suppress static vertical borders/scrollbars (>80% of rows marked as ink).
+    let border_thr = (height * 4) / 5;
+    if height >= 20 {
+        for x in 0..width {
+            if col_ink[x] > border_thr {
+                for y in 0..height {
+                    mask[y * width + x] = false;
+                }
+            }
+        }
+    }
+    mask
 }
 
 fn find_ink_bands(row_ink: &[usize], min_ink: usize) -> Vec<(usize, usize)> {
@@ -226,21 +305,44 @@ fn find_ink_bands(row_ink: &[usize], min_ink: usize) -> Vec<(usize, usize)> {
 
 fn crop_and_resize_band(
     gray: &[u8],
+    fg_mask: &[bool],
     width: usize,
     height: usize,
     y0: usize,
     y1: usize,
 ) -> LineImage {
     let band_h = (y1 - y0).max(1);
-    let pad = (band_h / 4).max(2);
-    let cy0 = y0.saturating_sub(pad);
-    let cy1 = (y1 + pad).min(height);
+    let pad_y = (band_h / 4).max(2);
+    let cy0 = y0.saturating_sub(pad_y);
+    let cy1 = (y1 + pad_y).min(height);
     let ch = (cy1 - cy0).max(1);
-    let sub = &gray[cy0 * width..cy1 * width];
-    let new_w = ((width as f32 * LINE_HEIGHT as f32) / ch as f32)
+
+    let (mut min_x, mut max_x) = (width, 0usize);
+    for y in y0..y1 {
+        for x in 0..width {
+            if fg_mask[y * width + x] {
+                min_x = min_x.min(x);
+                max_x = max_x.max(x);
+            }
+        }
+    }
+    let pad_x = (band_h / 2).max(8);
+    let (cx0, cx1) = if min_x <= max_x {
+        (min_x.saturating_sub(pad_x), (max_x + 1 + pad_x).min(width))
+    } else {
+        (0, width)
+    };
+    let cw = (cx1 - cx0).max(1);
+
+    let mut sub = vec![255u8; cw * ch];
+    for r in 0..ch {
+        let src_row = (cy0 + r) * width;
+        sub[r * cw..(r + 1) * cw].copy_from_slice(&gray[src_row + cx0..src_row + cx1]);
+    }
+    let new_w = ((cw as f32 * LINE_HEIGHT as f32) / ch as f32)
         .round()
         .clamp(8.0, 4096.0) as usize;
-    resize_bilinear(sub, width, ch, new_w, LINE_HEIGHT)
+    resize_line(&sub, cw, ch, new_w, LINE_HEIGHT)
 }
 
 /// Collection of loaded TTF/OTF monospace fonts with deterministic fallback.
@@ -249,20 +351,25 @@ pub struct FontBank {
 }
 
 impl FontBank {
-    /// Discover and load standard monospace fonts from the host system.
+    /// Discover and load standard monospace fonts from the host system (Linux + macOS, deduplicated).
     #[must_use]
     pub fn discover_system_monospace() -> Self {
         let home = std::env::var("HOME").unwrap_or_default();
         let candidates = [
             format!("{home}/.local/share/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf"),
+            format!("{home}/Library/Fonts/JetBrainsMono-Regular.ttf"),
             format!("{home}/.local/share/fonts/SourceCodePro-Regular.otf"),
             format!("{home}/.local/share/fonts/SourceCodePro-Semibold.otf"),
             "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf".to_string(),
             "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf".to_string(),
+            "/usr/share/fonts/dejavu-sans-mono-fonts/DejaVuSansMono.ttf".to_string(),
+            "/usr/share/fonts/TTF/DejaVuSansMono.ttf".to_string(),
             "/usr/share/fonts/truetype/liberation2/LiberationMono-Regular.ttf".to_string(),
-            "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf".to_string(),
             "/usr/share/fonts/truetype/noto/NotoSansMono-Regular.ttf".to_string(),
             "/usr/share/fonts/truetype/noto/NotoSansMono-Bold.ttf".to_string(),
+            "/System/Library/Fonts/SFNSMono.ttf".to_string(),
+            "/System/Library/Fonts/Menlo.ttc".to_string(),
+            "/System/Library/Fonts/Supplemental/Courier New.ttf".to_string(),
             "/usr/share/fonts/truetype/msttcorefonts/Courier_New.ttf".to_string(),
             "/usr/share/fonts/truetype/msttcorefonts/Andale_Mono.ttf".to_string(),
         ];
@@ -528,6 +635,41 @@ fn render_bitmap_fallback(text: &str, opts: &RenderOptions, rng: &mut StdRng) ->
     }
 }
 
+fn resize_line(src: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> LineImage {
+    if sh > dh && sw > dw {
+        return resize_area(src, sw, sh, dw, dh);
+    }
+    resize_bilinear(src, sw, sh, dw, dh)
+}
+
+fn resize_area(src: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> LineImage {
+    let mut out = vec![255u8; dw * dh];
+    let sx_scale = sw as f32 / dw.max(1) as f32;
+    let sy_scale = sh as f32 / dh.max(1) as f32;
+    for y in 0..dh {
+        let y0 = ((y as f32) * sy_scale).floor() as usize;
+        let y1 = (((y + 1) as f32) * sy_scale).ceil().min(sh as f32) as usize;
+        for x in 0..dw {
+            let x0 = ((x as f32) * sx_scale).floor() as usize;
+            let x1 = (((x + 1) as f32) * sx_scale).ceil().min(sw as f32) as usize;
+            let mut sum = 0u32;
+            let mut cnt = 0u32;
+            for sy in y0..y1.max(y0 + 1).min(sh) {
+                for sx in x0..x1.max(x0 + 1).min(sw) {
+                    sum += u32::from(src[sy * sw + sx]);
+                    cnt += 1;
+                }
+            }
+            out[y * dw + x] = (sum / cnt.max(1)) as u8;
+        }
+    }
+    LineImage {
+        pixels: out,
+        width: dw,
+        height: dh,
+    }
+}
+
 fn resize_bilinear(src: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> LineImage {
     let mut out = vec![255u8; dw * dh];
     let sx_scale = sw as f32 / dw.max(1) as f32;
@@ -664,17 +806,23 @@ fn is_interesting_code_line(raw: &str) -> Option<String> {
     has_punct.then(|| trimmed.to_string())
 }
 
-/// Mine clean printable-ASCII source lines from a Rust/Python/Markdown directory tree.
+/// Mine deduplicated printable-ASCII source lines from a directory tree (excluding curated lines).
 #[must_use]
 pub fn mine_code_lines(root: impl AsRef<Path>, max_lines: usize, seed: u64) -> Vec<String> {
     let mut files = Vec::new();
     collect_source_files(root.as_ref(), &mut files);
     files.sort();
 
-    let mut lines = builtin_code_terminal_lines();
+    let mut seen: std::collections::HashSet<String> =
+        builtin_code_terminal_lines().into_iter().collect();
+    let mut lines = Vec::new();
     for path in files {
         if let Ok(content) = std::fs::read_to_string(&path) {
-            lines.extend(content.lines().filter_map(is_interesting_code_line));
+            for line in content.lines().filter_map(is_interesting_code_line) {
+                if seen.insert(line.clone()) {
+                    lines.push(line);
+                }
+            }
         }
     }
 

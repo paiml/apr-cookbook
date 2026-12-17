@@ -57,8 +57,37 @@ impl Vocab {
 
     /// Load the `base` vocabulary from upstream `vocabs.json` or a standalone JSON array file.
     pub fn from_json_file(path: impl AsRef<Path>) -> Result<Self> {
-        let raw = std::fs::read_to_string(path.as_ref())?;
+        let p = path.as_ref();
+        let raw = std::fs::read_to_string(p).map_err(|e| {
+            CookbookError::invalid_format(format!("failed to read vocab `{}`: {e}", p.display()))
+        })?;
         Self::from_json_str(&raw)
+    }
+
+    /// Auto-discover `vocab.json` or `vocabs.json` next to `model_path` when `--vocab` is omitted.
+    #[must_use]
+    pub fn discover_sibling(model_path: &Path) -> Option<std::path::PathBuf> {
+        let dir = model_path.parent()?;
+        for name in ["vocab.json", "vocabs.json"] {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+        None
+    }
+
+    /// Verify that `self.num_classes()` matches a loaded model's CTC head output dimension.
+    pub fn validate_for_model(&self, model_ncls: usize) -> Result<()> {
+        if self.num_classes() != model_ncls {
+            return Err(CookbookError::DimensionMismatch {
+                expected: format!(
+                    "{model_ncls} classes (pass --vocab vocab.json matching the model)"
+                ),
+                actual: format!("{} classes", self.num_classes()),
+            });
+        }
+        Ok(())
     }
 
     /// Parse either `{"base": [...]}` or `[...]` JSON vocabulary format.

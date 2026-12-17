@@ -479,13 +479,18 @@ impl RecBase {
         };
 
         let (stem0_sh, stem0_w) = get("stem.0.weight")?;
-        if stem0_sh.len() != 4 {
+        if stem0_sh.len() != 4 || stem0_sh[0] == 0 {
             return Err(CookbookError::invalid_format(format!(
                 "unexpected stem.0.weight shape: {stem0_sh:?}"
             )));
         }
         let sc = stem0_sh[0];
         let (head_sh, head_w) = get("head.weight")?;
+        if head_sh.len() != 2 || head_sh[0] == 0 || head_sh[1] == 0 {
+            return Err(CookbookError::invalid_format(format!(
+                "unexpected head.weight shape: {head_sh:?}"
+            )));
+        }
         let ncls = head_sh[0];
         let d = head_sh[1];
 
@@ -499,10 +504,15 @@ impl RecBase {
             ));
         }
         let (dw0_sh, _) = get("blocks.0.dw.weight")?;
-        let kernel_size = dw0_sh[2];
         let (up0_sh, _) = get("blocks.0.up.weight")?;
-        let m = up0_sh[0];
         let (se0_sh, _) = get("blocks.0.se.0.weight")?;
+        if dw0_sh.len() < 3 || up0_sh.is_empty() || se0_sh.is_empty() || se0_sh[0] == 0 {
+            return Err(CookbookError::invalid_format(
+                "invalid Conv1dBlock tensor shapes".to_string(),
+            ));
+        }
+        let kernel_size = dw0_sh[2];
+        let m = up0_sh[0];
         let se_mid = se0_sh[0];
 
         let config = RecBaseConfig {
@@ -573,7 +583,13 @@ impl RecBase {
 
     /// Load `RecBase` from a `SafeTensors` file (automatically skipping PyTorch `I64` step counters).
     pub fn load_safetensors(path: impl AsRef<Path>) -> Result<Self> {
-        let bytes = std::fs::read(path.as_ref())?;
+        let p = path.as_ref();
+        let bytes = std::fs::read(p).map_err(|e| {
+            CookbookError::invalid_format(format!(
+                "failed to read SafeTensors `{}`: {e}",
+                p.display()
+            ))
+        })?;
         Self::from_safetensors_bytes(&bytes)
     }
 
@@ -725,6 +741,7 @@ impl RecBase {
         let param_count: u64 = f32_tensors.values().map(|(_, v)| v.len() as u64).sum();
 
         let mut metadata = AprV2Metadata::new("pleias_rec_base");
+        metadata.architecture = Some("pleias_rec_base".to_string());
         metadata.name = Some(name.to_string());
         metadata.description = Some(description.to_string());
         metadata.author = Some("Pragmatic AI Labs (PAIML)".to_string());
@@ -753,7 +770,13 @@ impl RecBase {
 
     /// Load `RecBase` from a native `.apr` v2 file (FP32 or Q8/INT8).
     pub fn load_apr(path: impl AsRef<Path>) -> Result<Self> {
-        let bytes = std::fs::read(path.as_ref())?;
+        let p = path.as_ref();
+        let bytes = std::fs::read(p).map_err(|e| {
+            CookbookError::invalid_format(format!(
+                "failed to read APR model `{}`: {e}",
+                p.display()
+            ))
+        })?;
         Self::from_apr_bytes(&bytes)
     }
 
@@ -867,8 +890,9 @@ impl RecBase {
         t_pad: usize,
         freeze_blocks: usize,
     ) -> RecForwardOutput {
+        let freeze = freeze_blocks.min(self.blocks.len());
         let mut f = prefix_feat.to_vec();
-        for blk in &self.blocks[freeze_blocks..] {
+        for blk in &self.blocks[freeze..] {
             f = forward_conv1d_block(blk, &f, t_len, t_pad);
         }
         self.forward_head_only(&f, t_len, t_pad)
@@ -950,12 +974,13 @@ impl RecBase {
     ) -> (f32, TailGrads) {
         let d = self.config.d;
         let ncls = self.config.ncls;
-        let mut grads = TailGrads::zeros_like(self, freeze_blocks);
+        let freeze = freeze_blocks.min(self.blocks.len());
+        let mut grads = TailGrads::zeros_like(self, freeze);
 
         // 1. Forward through unfrozen Conv1dBlocks, saving activations.
-        let mut caches = Vec::with_capacity(self.blocks.len() - freeze_blocks);
+        let mut caches = Vec::with_capacity(self.blocks.len() - freeze);
         let mut cur = prefix_feat.to_vec();
-        for blk in &self.blocks[freeze_blocks..] {
+        for blk in &self.blocks[freeze..] {
             let (next, cache) = forward_conv1d_block_cached(blk, &cur, t_len, t_pad);
             caches.push(cache);
             cur = next;
@@ -997,7 +1022,7 @@ impl RecBase {
 
         // 5. Backward through unfrozen Conv1dBlocks in reverse order.
         for idx in (0..caches.len()).rev() {
-            let blk = &self.blocks[freeze_blocks + idx];
+            let blk = &self.blocks[freeze + idx];
             d_cur = backward_conv1d_block(
                 blk,
                 &caches[idx],
@@ -1137,7 +1162,10 @@ fn parse_safetensors_f32_entry(
     }
     let start = offsets[0].as_u64().unwrap_or(0) as usize;
     let end = offsets[1].as_u64().unwrap_or(0) as usize;
-    if data_start + end > bytes.len() || end < start || (end - start) % 4 != 0 {
+    let abs_end = data_start
+        .checked_add(end)
+        .ok_or_else(|| CookbookError::invalid_format(format!("offset overflow for `{name}`")))?;
+    if abs_end > bytes.len() || end < start || (end - start) % 4 != 0 {
         return Err(CookbookError::invalid_format(format!(
             "out-of-bounds F32 slice for `{name}`"
         )));

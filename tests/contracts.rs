@@ -31,6 +31,7 @@ const CONTRACT_FILES: &[&str] = &[
     "cookbook-recipe-v1.yaml",
     "docs-schema-v1.yaml",
     "flash-attention-v1.yaml",
+    "pleias-ocr-code-v1.yaml",
     // architecture-demos (PMAT-300+): one per family + cross-family detector (PMAT-309).
     "inference-arch-alias-resolver-v1.yaml",
     "inference-arch-compare-v1.yaml",

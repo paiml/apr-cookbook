@@ -45,6 +45,10 @@ struct Args {
     #[arg(long)]
     out_int8: Option<PathBuf>,
 
+    /// Optional output path for PyTorch-compatible `SafeTensors` export (`.apr` -> `.safetensors`).
+    #[arg(long)]
+    out_safetensors: Option<PathBuf>,
+
     /// Optional vocab JSON for decoding parity check.
     #[arg(long)]
     vocab: Option<PathBuf>,
@@ -79,18 +83,24 @@ fn main() -> Result<()> {
     let args = Args::parse();
     let ctx = RecipeContext::new("pleias_ocr_convert")?;
 
-    let (model, source_label) = if let Some(ref st_path) = args.input {
-        println!("Loading real SafeTensors weights: {}", st_path.display());
-        (
-            RecBase::load_safetensors(st_path)?,
-            "hf://PleIAs/Pleias-OCR/torch/rec_base.safetensors",
-        )
+    let (model, source_label) = if let Some(ref in_path) = args.input {
+        let is_apr = in_path
+            .extension()
+            .and_then(|s| s.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("apr"));
+        println!("Loading weights: {}", in_path.display());
+        let m = if is_apr {
+            RecBase::load_apr(in_path)?
+        } else {
+            RecBase::load_safetensors(in_path)?
+        };
+        (m, in_path.display().to_string())
     } else {
         println!("Running offline deterministic IIUR conversion on tiny RecBase");
         let vocab = Vocab::default_ascii();
         (
             RecBase::random_init(RecBaseConfig::tiny_test(vocab.num_classes()), 42),
-            "synthetic://pleias-ocr-tiny-test",
+            "synthetic://pleias-ocr-tiny-test".to_string(),
         )
     };
 
@@ -108,15 +118,19 @@ fn main() -> Result<()> {
         AprExportQuant::Fp32,
         "pleias-ocr-rec-base-fp32",
         "Pleias-OCR rec_base (RecFast ir1) converted to native APR v2 FP32",
-        source_label,
+        &source_label,
     )?;
     model.save_apr(
         &int8_path,
         AprExportQuant::Int8,
         "pleias-ocr-rec-base-int8",
         "Pleias-OCR rec_base (RecFast ir1) converted to native APR v2 INT8/Q8",
-        source_label,
+        &source_label,
     )?;
+    if let Some(ref st_out) = args.out_safetensors {
+        model.save_safetensors(st_out)?;
+        println!("Exported SafeTensors: {}", st_out.display());
+    }
 
     let fp32_bytes = std::fs::metadata(&fp32_path)?.len();
     let int8_bytes = std::fs::metadata(&int8_path)?.len();

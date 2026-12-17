@@ -1,35 +1,113 @@
 metadata:
   version: "1.0.0"
+  created: "2026-12-16"
+  author: "PAIML Engineering"
   description: "Sovereign pure-Rust Pleias-OCR rec_base (2.79M) conversion, CTC fine-tuning, and publish gate contract"
-  author: "Pragmatic AI Labs (PAIML)"
-  upstream: "hf://PleIAs/Pleias-OCR/torch/rec_base.safetensors"
-  license: "MIT"
+  references:
+    - "PleIAs/Pleias-OCR (MIT): hf://PleIAs/Pleias-OCR/torch/rec_base.safetensors"
+    - "Graves et al. (2006). Connectionist Temporal Classification. ICML."
+  depends_on:
+    - "recipe-iiur-v1"
+  tags:
+    - ocr
+    - ctc
+    - finetune
+    - apr
+
+kernel_structure:
+  phases:
+    - name: "load_and_convert"
+      description: "Load SafeTensors or APR v2 RecBase weights and verify shape/vocab compatibility"
+      invariant: "model.config.ncls == vocab.num_classes(); all tensor shapes non-empty"
+    - name: "forward_and_ctc"
+      description: "Run ir1 stem, 10 Conv1dBlocks, LayerNorm, CTC head, and log-space CTC loss/grad"
+      invariant: "L_CTC >= 0, finite, and sum_c dL/dZ[t, c] == 0"
+    - name: "evaluate_and_gate"
+      description: "Evaluate strictly disjoint held-out code and general Latin splits against Andon-cord gate"
+      invariant: "finetuned_code_cer < base_code_cer && latin_cer_regression <= 0.02"
 
 equations:
   ctc_loss:
     formula: "L_CTC(Z, y) = -(1 / |y|) * log sum_{pi in B^{-1}(y)} prod_{t=1}^{T} softmax(Z_t)_{pi_t}"
+    domain: "Z in R^{T x C}, y in {1..C-1}^L, T >= min_frames(y)"
+    codomain: "L_CTC in [0, +inf)"
     invariants:
       - "L_CTC >= 0 for all valid target sequences with T >= min_frames(y)"
       - "Analytical gradient dL/dZ matches central finite differences within 2e-3"
+      - "sum_c dL/dZ[t, c] == 0 for every timestep t"
+    preconditions:
+      - "t_len >= min_frames(targets)"
+      - "targets.iter().all(|&y| y < ncls)"
+    postconditions:
+      - "loss >= 0.0 && loss.is_finite()"
   anchor_regularized_adamw:
     formula: "g_eff = dL/dtheta + lambda * (theta - theta_base)"
+    domain: "theta, theta_base in R^P, lambda >= 0"
+    codomain: "g_eff in R^P"
     invariants:
-      - "Frozen visual stem + prefix blocks remain bit-identical to upstream rec_base"
+      - "Frozen visual stem + prefix blocks remain bit-identical to base rec_base"
       - "Anchor term bounds drift from base Latin OCR representations"
+    preconditions:
+      - "lambda >= 0.0"
+    postconditions:
+      - "latin_cer_regression <= 0.02"
+
+proof_obligations:
+  - type: invariant
+    property: "CTC loss non-negativity and softmax gradient shift-invariance"
+    formal: "forall Z, y: L_CTC(Z, y) >= 0 and forall t: |sum_c dL/dZ[t, c]| < 1e-4"
+    applies_to: "ctc_loss"
+  - type: equivalence
+    property: "Forward numerical parity with upstream PyTorch RecFast"
+    formal: "max_abs_err(rust_logits, pytorch_logits) < 1e-4"
+    applies_to: "ctc_loss"
+  - type: bound
+    property: "Code/terminal CER improvement without Latin prose catastrophic forgetting"
+    formal: "ft_code_cer < base_code_cer && (ft_latin_cer - base_latin_cer) <= 0.02"
+    applies_to: "anchor_regularized_adamw"
 
 falsification_tests:
   - id: FALSIFY-OCR-001
-    name: "Forward numerical parity with upstream PyTorch RecFast"
-    criterion: "max_abs_err(rust_logits, pytorch_logits) < 1e-4 on parity_sample.png"
+    rule: "Forward numerical parity with upstream PyTorch RecFast"
+    prediction: "max_abs_err(rust_logits, pytorch_logits) < 1e-4 on parity_sample.png"
+    test: "cargo run --release --example pleias_ocr_convert -- --input rec_base.safetensors --parity-input parity_input.f32 --parity-logits parity_logits.f32"
+    if_fails: "Layer math or BatchNorm/Hardswish ordering diverges from upstream RecFast"
   - id: FALSIFY-OCR-002
-    name: "SafeTensors <-> APR v2 FP32 round-trip exactness"
-    criterion: "max_abs_err(orig_logits, apr_reloaded_logits) < 1e-6"
+    rule: "SafeTensors <-> APR v2 FP32 round-trip exactness"
+    prediction: "max_abs_err(orig_logits, apr_reloaded_logits) < 1e-6"
+    test: "cargo test --lib ocr::model::tests::safetensors_and_apr_v2_roundtrip_preserve_logits"
+    if_fails: "APR v2 serialization or deserialization altered FP32 tensor bytes"
   - id: FALSIFY-OCR-003
-    name: "Analytical CTC & tail backward gradient verification"
-    criterion: "max_abs_err(analytical_grad, numerical_grad) < 3e-3 across head, norm, and Conv1dBlock"
+    rule: "Analytical CTC & tail backward gradient verification"
+    prediction: "max_abs_err(analytical_grad, numerical_grad) < 3e-3 across head, norm, and Conv1dBlock"
+    test: "cargo test --lib ocr::model::tests::tail_backward_matches_finite_differences"
+    if_fails: "Backward gradient formula in ctc.rs or model.rs has sign or indexing error"
   - id: FALSIFY-OCR-004
-    name: "Code/terminal CER improvement & anti-forgetting publish gate"
-    criterion: "finetuned_code_cer < base_code_cer AND (finetuned_latin_cer - base_latin_cer) <= 0.02"
+    rule: "Code/terminal CER improvement & anti-forgetting publish gate"
+    prediction: "finetuned_code_cer < base_code_cer AND latin_cer_regression <= 0.02"
+    test: "cargo test --lib ocr::eval::tests::negative_control_latin_regression_trips_andon_cord"
+    if_fails: "Model regressed on general Latin text or failed to improve code CER"
   - id: FALSIFY-OCR-005
-    name: "Offline IIUR determinism"
-    criterion: "cargo test --lib ocr:: and all pleias_ocr_* examples pass with zero network calls and identical outputs across runs"
+    rule: "Offline IIUR determinism and fuzz safety"
+    prediction: "Zero panics across 448 proptest cases and identical outputs across repeated offline runs"
+    test: "cargo test --test ocr_proptest"
+    if_fails: "Parser or CTC routine panics on malformed input or violates metric/softmax axioms"
+
+kani_harnesses:
+  - id: KANI-OCR-001
+    obligation: "CTC loss non-negativity and softmax gradient shift-invariance"
+    property: "ctc_loss_and_grad returns finite non-negative loss and zero-sum logit gradients"
+    bound: 8
+    strategy: bounded_int
+    solver: cadical
+    harness: verify_ctc_loss_bounds
+
+qa_gate:
+  id: F-OCR-001
+  name: "Pleias-OCR Sovereign Code & Terminal OCR Contract"
+  description: "End-to-end pure-Rust OCR forward parity, CTC gradient, and publish-gate enforcement"
+  checks:
+    - "forward_parity_under_1e4"
+    - "apr_v2_roundtrip_bit_exact"
+    - "code_cer_improved_and_latin_regression_le_2pct"
+  pass_criteria: "All 5 falsification tests pass with zero clippy warnings and zero PMAT complexity violations"

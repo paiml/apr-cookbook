@@ -191,7 +191,12 @@ pub fn ctc_loss_and_grad(
     ncls: usize,
     targets: &[usize],
 ) -> (f32, Vec<f32>) {
-    if t_len == 0 || ncls == 0 || targets.is_empty() || t_len < ctc_min_frames(targets) {
+    if t_len == 0
+        || ncls == 0
+        || targets.is_empty()
+        || t_len < ctc_min_frames(targets)
+        || targets.iter().any(|&y| y >= ncls)
+    {
         return (0.0, vec![0.0_f32; t_len * ncls]);
     }
 

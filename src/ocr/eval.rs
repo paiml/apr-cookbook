@@ -51,10 +51,10 @@ pub fn compute_token_recovery(
         })
         .collect()
 }
-/// Code-critical ASCII characters frequently confused by generic prose OCR.
+/// Code-critical ASCII characters frequently confused by generic prose OCR (including backticks & quotes).
 pub const HARD_CODE_CHARS: &[char] = &[
-    '0', 'O', '1', 'l', 'I', '-', '>', '=', ':', '<', '(', ')', '[', ']', '{', '}', '&', '\'', '_',
-    '/', ';', '#',
+    '0', 'O', '1', 'l', 'I', '-', '>', '=', ':', '<', '(', ')', '[', ']', '{', '}', '&', '\'', '"',
+    '`', '_', '/', '\\', '|', '*', '+', '~', '^', ';', '#',
 ];
 
 /// Aggregate metrics over an evaluation split.
