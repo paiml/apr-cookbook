@@ -6,9 +6,11 @@
 //! **Idempotency**: Guaranteed
 //!
 //! Compares a baseline `RecBase` model against a fine-tuned `.apr` model (and optional
-//! INT8 `.apr` + unseen-font holdout split) on strictly disjoint held-out code/terminal
-//! lines and general Latin prose, enforcing the Popperian Andon-cord gate
-//! (`finetuned_code_cer < base_code_cer && latin_cer_regression <= max_latin_regression`).
+//! INT8 `.apr` + unseen-font holdout split) on held-out code/terminal lines and general
+//! Latin prose. The code split assigns each line by a hash of its exact text, so a line
+//! lands in one split only. The committed figures predate this split and are not held-out
+//! results. The Andon-cord gate is enforced as
+//! `finetuned_code_cer < base_code_cer && latin_cer_regression <= max_latin_regression`.
 //!
 //! ## Run Command
 //! ```bash

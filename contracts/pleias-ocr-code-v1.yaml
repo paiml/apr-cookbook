@@ -23,7 +23,7 @@ kernel_structure:
       description: "Run ir1 stem, 10 Conv1dBlocks, LayerNorm, CTC head, and log-space CTC loss/grad"
       invariant: "L_CTC >= 0, finite, and sum_c dL/dZ[t, c] == 0"
     - name: "evaluate_and_gate"
-      description: "Evaluate strictly disjoint held-out code and general Latin splits against Andon-cord gate"
+      description: "Must evaluate on strictly disjoint held-out code and general Latin splits against Andon-cord gate"
       invariant: "finetuned_code_cer < base_code_cer && latin_cer_regression <= 0.02"
 
 equations:
