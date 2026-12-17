@@ -24,6 +24,7 @@ ignore = [
     # published version (0.75.3, read from crates.io 2026-11-24). No change in this repo can
     # remove it; this row goes when those three crates publish without serde_yaml (aprender#7103).
     { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml: unmaintained (archived, no safe upgrade); via serde_yaml 0.9 in published aprender-contracts/-simulate/-train <= 0.75.3; upstream aprender#7103" },
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser: unmaintained (informational, no patched release); transitive via fontdue 0.9.5 used for offline OCR font rasterization" },
 ]
 
 [licenses]
