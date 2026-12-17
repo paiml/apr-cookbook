@@ -29,7 +29,9 @@ cargo run --release --example pleias_ocr_infer -- \
 `RecBase` (`RecFast` `ir1` stem, `d=192`, `10` `Conv1dBlock`s, `LayerNorm`, `2595`-class CTC head):
 1. **Freeze** `stem`, `proj`, and `blocks[0..7]` and cache prefix features `[192, T]` in parallel with `rayon`.
 2. **Fine-tune** `blocks[7..10]` + `norm` + `head` using numerically stable log-space CTC loss + anchor-regularized AdamW across 2 stages (2,425 total steps).
-3. **Gate** publication on strict CER improvement on held-out code/terminal lines **and** `<= 2%` CER regression on strictly held-out general Latin prose.
+3. **Gate** publication on strict CER improvement on code/terminal lines **and** `<= 2%` CER regression on general Latin prose. The gate is to be applied to held-out, disjoint splits.
+
+> **Note on the published figures:** the CER figures committed in this repository were measured on weights trained before the Train/Eval split was introduced, so they are not held-out results. They will be replaced after a retrain and re-evaluation on the split.
 
 ## Recipes
 
