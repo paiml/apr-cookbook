@@ -25,8 +25,8 @@
 use apr_cookbook::ocr::eval::{build_receipt, evaluate_split};
 use apr_cookbook::ocr::model::{RecBase, RecBaseConfig};
 use apr_cookbook::ocr::synth::{
-    builtin_code_terminal_lines, builtin_general_latin_lines, mine_code_lines, FontBank, LineImage,
-    RenderOptions,
+    builtin_code_terminal_lines, builtin_general_latin_lines, mine_code_lines_split, CorpusSplit,
+    FontBank, LineImage, RenderOptions,
 };
 use apr_cookbook::ocr::Vocab;
 use apr_cookbook::prelude::*;
@@ -71,6 +71,13 @@ struct Args {
     /// Deterministic RNG seed.
     #[arg(long, default_value_t = 7000)]
     seed: u64,
+
+    /// Public upstream source label recorded in the receipt (avoids leaking local paths).
+    #[arg(
+        long,
+        default_value = "hf://PleIAs/Pleias-OCR/torch/rec_base.safetensors"
+    )]
+    upstream_label: String,
 }
 
 fn load_model_auto(path: &Path) -> Result<RecBase> {
@@ -126,6 +133,8 @@ fn record_int8_and_hashes(
     args: &Args,
     vocab: &Vocab,
     code_split: &[(LineImage, String)],
+    unseen_split: &[(LineImage, String)],
+    latin_split: &[(LineImage, String)],
     receipt: &mut apr_cookbook::ocr::eval::EvalReceipt,
 ) -> Result<()> {
     if let Some(ref int8_path) = args.int8 {
@@ -133,12 +142,24 @@ fn record_int8_and_hashes(
         vocab.validate_for_model(int8_model.config.ncls)?;
         let (int8_m, _) = evaluate_split(&int8_model, code_split, vocab);
         println!(
-            "INT8 .apr CER:  {:.4} (hard_punct={:.4}, exact={:.1}%)",
+            "INT8 .apr CER:  {:.4} (hard_char={:.4}, exact={:.1}%)",
             int8_m.cer,
             int8_m.hard_punct_cer,
             int8_m.exact_match_rate * 100.0
         );
         receipt.finetuned_int8_code_metrics = Some(int8_m);
+        if !unseen_split.is_empty() {
+            let (iu, _) = evaluate_split(&int8_model, unseen_split, vocab);
+            println!(
+                "INT8 Unseen:    {:.4} (exact={:.1}%)",
+                iu.cer,
+                iu.exact_match_rate * 100.0
+            );
+            receipt.finetuned_int8_unseen_metrics = Some(iu);
+        }
+        let (il, _) = evaluate_split(&int8_model, latin_split, vocab);
+        println!("INT8 Latin CER: {:.4}", il.cer);
+        receipt.finetuned_int8_latin_metrics = Some(il);
         let bytes = std::fs::read(int8_path)?;
         let name = int8_path
             .file_name()
@@ -163,7 +184,7 @@ fn record_int8_and_hashes(
     Ok(())
 }
 
-fn write_receipt_file(out: &PathBuf, receipt: &apr_cookbook::ocr::eval::EvalReceipt) -> Result<()> {
+fn write_receipt_file(out: &Path, receipt: &apr_cookbook::ocr::eval::EvalReceipt) -> Result<()> {
     if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)?;
     }
@@ -191,7 +212,7 @@ fn main() -> Result<()> {
             let fm = load_model_auto(f)?;
             vocab.validate_for_model(bm.config.ncls)?;
             vocab.validate_for_model(fm.config.ncls)?;
-            (bm, fm, b.display().to_string())
+            (bm, fm, args.upstream_label.clone())
         } else {
             let m = RecBase::random_init(RecBaseConfig::tiny_test(vocab.num_classes()), 42);
             (m.clone(), m, "synthetic://tiny-test".to_string())
@@ -205,12 +226,28 @@ fn main() -> Result<()> {
     let (seen_bank, unseen_bank) = if is_real && bank.len() >= 4 {
         bank.split_unseen(2)
     } else {
+        if is_real {
+            eprintln!(
+                "warning: only {} monospace font(s) discovered (< 4); skipping unseen-font holdout split",
+                bank.len()
+            );
+        }
         (FontBank::bitmap_only(), FontBank::bitmap_only())
     };
     let eval_bank = if seen_bank.is_empty() {
         &bank
     } else {
         &seen_bank
+    };
+    let prop_bank = if is_real {
+        FontBank::discover_system_proportional()
+    } else {
+        FontBank::bitmap_only()
+    };
+    let latin_bank = if prop_bank.is_empty() {
+        eval_bank
+    } else {
+        &prop_bank
     };
 
     let code_lines = if is_real {
@@ -219,7 +256,7 @@ fn main() -> Result<()> {
             .step_by(2)
             .collect();
         if let Some(ref cdir) = args.corpus_dir {
-            let mined = mine_code_lines(cdir, args.eval_lines, args.seed);
+            let mined = mine_code_lines_split(cdir, args.eval_lines, args.seed, CorpusSplit::Eval);
             lines.extend(mined);
             lines.truncate(args.eval_lines);
         }
@@ -235,7 +272,7 @@ fn main() -> Result<()> {
     };
 
     let code_split = render_split(eval_bank, &code_lines, args.seed, is_real);
-    let latin_split = render_split(eval_bank, &latin_lines, args.seed + 1000, false);
+    let latin_split = render_split(latin_bank, &latin_lines, args.seed + 1000, false);
 
     let (base_code, base_preds) = evaluate_split(&base_model, &code_split, &vocab);
     let (ft_code, ft_preds) = evaluate_split(&ft_model, &code_split, &vocab);
@@ -255,15 +292,21 @@ fn main() -> Result<()> {
         &ft_preds,
     );
 
-    if !unseen_bank.is_empty() {
-        let unseen_split = render_split(
+    receipt.seen_fonts = eval_bank.font_names();
+    receipt.unseen_fonts = unseen_bank.font_names();
+    receipt.latin_fonts = latin_bank.font_names();
+
+    let unseen_split = if unseen_bank.is_empty() {
+        Vec::new()
+    } else {
+        let split = render_split(
             &unseen_bank,
             &code_lines[..code_lines.len().min(60)],
             args.seed + 2000,
             is_real,
         );
-        let (ub, _) = evaluate_split(&base_model, &unseen_split, &vocab);
-        let (uf, _) = evaluate_split(&ft_model, &unseen_split, &vocab);
+        let (ub, _) = evaluate_split(&base_model, &split, &vocab);
+        let (uf, _) = evaluate_split(&ft_model, &split, &vocab);
         println!(
             "Unseen Fonts:   {:.4} -> {:.4} (exact {:.1}% -> {:.1}%)",
             ub.cer,
@@ -273,9 +316,17 @@ fn main() -> Result<()> {
         );
         receipt.unseen_font_base_metrics = Some(ub);
         receipt.unseen_font_ft_metrics = Some(uf);
-    }
+        split
+    };
 
-    record_int8_and_hashes(&args, &vocab, &code_split, &mut receipt)?;
+    record_int8_and_hashes(
+        &args,
+        &vocab,
+        &code_split,
+        &unseen_split,
+        &latin_split,
+        &mut receipt,
+    )?;
 
     println!(
         "Code CER:       {:.4} -> {:.4} (delta {:+.4}, exact {:.1}% -> {:.1}%)",

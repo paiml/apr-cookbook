@@ -322,7 +322,7 @@ impl RecBase {
         let cin = sc * 4;
         let d = config.d;
         let m = d * config.exp;
-        let se_mid = m / config.se_red;
+        let se_mid = (m / config.se_red.max(1)).max(1);
 
         let stem0_w = init_vec(sc * 16 * 4, 0.08);
         let stem1_bn = BatchNormParams::identity(sc);
@@ -380,10 +380,43 @@ impl RecBase {
     /// Total number of floating-point parameters (excluding PyTorch `num_batches_tracked`).
     #[must_use]
     pub fn param_count(&self) -> usize {
-        self.to_f32_tensors()
-            .values()
-            .map(|(_, data)| data.len())
-            .sum()
+        let bn_len = |bn: &BatchNormParams| {
+            bn.weight.len() + bn.bias.len() + bn.running_mean.len() + bn.running_var.len()
+        };
+        let blocks_len: usize = self
+            .blocks
+            .iter()
+            .map(|b| {
+                b.dw_w.len()
+                    + b.dw_b.len()
+                    + bn_len(&b.bn)
+                    + b.up_w.len()
+                    + b.up_b.len()
+                    + b.se0_w.len()
+                    + b.se0_b.len()
+                    + b.se2_w.len()
+                    + b.se2_b.len()
+                    + b.down_w.len()
+                    + b.down_b.len()
+            })
+            .sum();
+        self.stem0_w.len()
+            + bn_len(&self.stem1_bn)
+            + self.stem3_ir3.w0.len()
+            + bn_len(&self.stem3_ir3.bn0)
+            + self.stem3_ir3.w1.len()
+            + bn_len(&self.stem3_ir3.bn1)
+            + self.stem3_ir3.w2.len()
+            + bn_len(&self.stem3_ir3.bn2)
+            + self.proj0_w.len()
+            + bn_len(&self.proj1_bn)
+            + blocks_len
+            + self.norm_w.len()
+            + self.norm_b.len()
+            + self.head_w.len()
+            + self.head_b.len()
+            + self.ink_w.len()
+            + self.ink_b.len()
     }
 
     /// Collect all F32 tensors in canonical PyTorch naming order.
@@ -473,75 +506,37 @@ impl RecBase {
 
     /// Reconstruct `RecBase` from a map of named F32 tensors.
     pub fn from_f32_tensors(tensors: &BTreeMap<String, (Vec<usize>, Vec<f32>)>) -> Result<Self> {
-        let get = |name: &str| -> Result<&(Vec<usize>, Vec<f32>)> {
-            tensors.get(name).ok_or_else(|| {
-                CookbookError::invalid_format(format!("missing tensor `{name}` in RecBase"))
-            })
-        };
+        let (config, m, se_mid) = parse_rec_base_config(tensors)?;
+        let sc = config.stem_c;
+        let d = config.d;
+        let ncls = config.ncls;
+        let nblocks = config.nblocks;
+        let kernel_size = config.kernel_size;
 
-        let (stem0_sh, stem0_w) = get("stem.0.weight")?;
-        if stem0_sh.len() != 4 || stem0_sh[0] == 0 {
+        let stem0_w_v = checked_tensor_vec(tensors, "stem.0.weight", sc * 16 * 4)?;
+        let stem1_bn = extract_bn(tensors, "stem.1", sc)?;
+        let (ir_w0_sh, _) = tensors.get("stem.3.f.0.weight").ok_or_else(|| {
+            CookbookError::invalid_format("missing tensor `stem.3.f.0.weight` in RecBase")
+        })?;
+        if ir_w0_sh.is_empty() || ir_w0_sh[0] == 0 {
             return Err(CookbookError::invalid_format(format!(
-                "unexpected stem.0.weight shape: {stem0_sh:?}"
+                "unexpected stem.3.f.0.weight shape: {ir_w0_sh:?}"
             )));
         }
-        let sc = stem0_sh[0];
-        let (head_sh, head_w) = get("head.weight")?;
-        if head_sh.len() != 2 || head_sh[0] == 0 || head_sh[1] == 0 {
-            return Err(CookbookError::invalid_format(format!(
-                "unexpected head.weight shape: {head_sh:?}"
-            )));
-        }
-        let ncls = head_sh[0];
-        let d = head_sh[1];
-
-        let mut nblocks = 0usize;
-        while tensors.contains_key(&format!("blocks.{nblocks}.dw.weight")) {
-            nblocks += 1;
-        }
-        if nblocks == 0 {
-            return Err(CookbookError::invalid_format(
-                "no Conv1dBlock tensors (`blocks.0.dw.weight`) found".to_string(),
-            ));
-        }
-        let (dw0_sh, _) = get("blocks.0.dw.weight")?;
-        let (up0_sh, _) = get("blocks.0.up.weight")?;
-        let (se0_sh, _) = get("blocks.0.se.0.weight")?;
-        if dw0_sh.len() < 3 || up0_sh.is_empty() || se0_sh.is_empty() || se0_sh[0] == 0 {
-            return Err(CookbookError::invalid_format(
-                "invalid Conv1dBlock tensor shapes".to_string(),
-            ));
-        }
-        let kernel_size = dw0_sh[2];
-        let m = up0_sh[0];
-        let se_mid = se0_sh[0];
-
-        let config = RecBaseConfig {
-            ncls,
-            d,
-            nblocks,
-            stem_c: sc,
-            kernel_size,
-            exp: m / d,
-            se_red: m / se_mid,
-        };
-
-        let stem1_bn = extract_bn(tensors, "stem.1")?;
-        let (ir_w0_sh, ir_w0) = get("stem.3.f.0.weight")?;
         let mid_ir = ir_w0_sh[0];
         let stem3_ir3 = Ir3Block {
             cin: sc,
             mid: mid_ir,
-            w0: ir_w0.clone(),
-            bn0: extract_bn(tensors, "stem.3.f.1")?,
-            w1: get("stem.3.f.3.weight")?.1.clone(),
-            bn1: extract_bn(tensors, "stem.3.f.4")?,
-            w2: get("stem.3.f.6.weight")?.1.clone(),
-            bn2: extract_bn(tensors, "stem.3.f.7")?,
+            w0: checked_tensor_vec(tensors, "stem.3.f.0.weight", mid_ir * sc)?,
+            bn0: extract_bn(tensors, "stem.3.f.1", mid_ir)?,
+            w1: checked_tensor_vec(tensors, "stem.3.f.3.weight", mid_ir * 9)?,
+            bn1: extract_bn(tensors, "stem.3.f.4", mid_ir)?,
+            w2: checked_tensor_vec(tensors, "stem.3.f.6.weight", sc * mid_ir)?,
+            bn2: extract_bn(tensors, "stem.3.f.7", sc)?,
         };
 
-        let proj0_w = get("proj.0.weight")?.1.clone();
-        let proj1_bn = extract_bn(tensors, "proj.1")?;
+        let proj0_w = checked_tensor_vec(tensors, "proj.0.weight", d * sc * 4)?;
+        let proj1_bn = extract_bn(tensors, "proj.1", d)?;
 
         let mut blocks = Vec::with_capacity(nblocks);
         for i in 0..nblocks {
@@ -551,34 +546,34 @@ impl RecBase {
                 m,
                 se_mid,
                 k: kernel_size,
-                dw_w: get(&format!("{p}.dw.weight"))?.1.clone(),
-                dw_b: get(&format!("{p}.dw.bias"))?.1.clone(),
-                bn: extract_bn(tensors, &format!("{p}.n"))?,
-                up_w: get(&format!("{p}.up.weight"))?.1.clone(),
-                up_b: get(&format!("{p}.up.bias"))?.1.clone(),
-                se0_w: get(&format!("{p}.se.0.weight"))?.1.clone(),
-                se0_b: get(&format!("{p}.se.0.bias"))?.1.clone(),
-                se2_w: get(&format!("{p}.se.2.weight"))?.1.clone(),
-                se2_b: get(&format!("{p}.se.2.bias"))?.1.clone(),
-                down_w: get(&format!("{p}.down.weight"))?.1.clone(),
-                down_b: get(&format!("{p}.down.bias"))?.1.clone(),
+                dw_w: checked_tensor_vec(tensors, &format!("{p}.dw.weight"), d * kernel_size)?,
+                dw_b: checked_tensor_vec(tensors, &format!("{p}.dw.bias"), d)?,
+                bn: extract_bn(tensors, &format!("{p}.n"), d)?,
+                up_w: checked_tensor_vec(tensors, &format!("{p}.up.weight"), m * d)?,
+                up_b: checked_tensor_vec(tensors, &format!("{p}.up.bias"), m)?,
+                se0_w: checked_tensor_vec(tensors, &format!("{p}.se.0.weight"), se_mid * m)?,
+                se0_b: checked_tensor_vec(tensors, &format!("{p}.se.0.bias"), se_mid)?,
+                se2_w: checked_tensor_vec(tensors, &format!("{p}.se.2.weight"), m * se_mid)?,
+                se2_b: checked_tensor_vec(tensors, &format!("{p}.se.2.bias"), m)?,
+                down_w: checked_tensor_vec(tensors, &format!("{p}.down.weight"), d * m)?,
+                down_b: checked_tensor_vec(tensors, &format!("{p}.down.bias"), d)?,
             });
         }
 
         Ok(Self {
             config,
-            stem0_w: stem0_w.clone(),
+            stem0_w: stem0_w_v,
             stem1_bn,
             stem3_ir3,
             proj0_w,
             proj1_bn,
             blocks,
-            norm_w: get("norm.weight")?.1.clone(),
-            norm_b: get("norm.bias")?.1.clone(),
-            head_w: head_w.clone(),
-            head_b: get("head.bias")?.1.clone(),
-            ink_w: get("ink.weight")?.1.clone(),
-            ink_b: get("ink.bias")?.1.clone(),
+            norm_w: checked_tensor_vec(tensors, "norm.weight", d)?,
+            norm_b: checked_tensor_vec(tensors, "norm.bias", d)?,
+            head_w: checked_tensor_vec(tensors, "head.weight", ncls * d)?,
+            head_b: checked_tensor_vec(tensors, "head.bias", ncls)?,
+            ink_w: checked_tensor_vec(tensors, "ink.weight", 2 * d)?,
+            ink_b: checked_tensor_vec(tensors, "ink.bias", 2)?,
         })
     }
 
@@ -828,6 +823,9 @@ impl RecBase {
     ) -> (Vec<f32>, usize, usize) {
         let sc = self.config.stem_c;
         let t_pad = w_pad / 4;
+        if t_pad == 0 || w_pad % 4 != 0 || input.len() < 64 * w_pad {
+            return (Vec::new(), 0, 0);
+        }
         let t_len = width.div_ceil(4).clamp(1, t_pad);
 
         // 1. stem.0: Conv2d(1 -> sc, k=(16, 4), s=(16, 4)) + BN + Hardswish -> [sc, 4, t_pad]
@@ -937,18 +935,18 @@ impl RecBase {
             .enumerate()
             .for_each(|(t, l_row)| {
                 let x_row = &normed[t * d..(t + 1) * d];
-                for o in 0..ncls {
+                for (o, out_logit) in l_row.iter_mut().enumerate().take(ncls) {
                     let w_row = &self.head_w[o * d..(o + 1) * d];
-                    l_row[o] = self.head_b[o] + dot_f32_unrolled(w_row, x_row);
+                    *out_logit = self.head_b[o] + dot_f32_unrolled(w_row, x_row);
                 }
             });
 
         // Ink head [d] -> [2]
         let mut ink = [self.ink_b[0], self.ink_b[1]];
-        for o in 0..2 {
+        for (o, ink_val) in ink.iter_mut().enumerate() {
             let w_row = &self.ink_w[o * d..(o + 1) * d];
-            for c in 0..d {
-                ink[o] += w_row[c] * emb[c];
+            for (c, &w) in w_row.iter().enumerate().take(d) {
+                *ink_val += w * emb[c];
             }
         }
 
@@ -1111,22 +1109,106 @@ fn insert_bn(
     );
 }
 
+fn parse_rec_base_config(
+    tensors: &BTreeMap<String, (Vec<usize>, Vec<f32>)>,
+) -> Result<(RecBaseConfig, usize, usize)> {
+    let get = |name: &str| -> Result<&(Vec<usize>, Vec<f32>)> {
+        tensors.get(name).ok_or_else(|| {
+            CookbookError::invalid_format(format!("missing tensor `{name}` in RecBase"))
+        })
+    };
+    let (stem0_sh, _) = get("stem.0.weight")?;
+    if stem0_sh.len() != 4 || stem0_sh[0] == 0 {
+        return Err(CookbookError::invalid_format(format!(
+            "unexpected stem.0.weight shape: {stem0_sh:?}"
+        )));
+    }
+    let sc = stem0_sh[0];
+    let (head_sh, _) = get("head.weight")?;
+    if head_sh.len() != 2 || head_sh[0] == 0 || head_sh[1] == 0 {
+        return Err(CookbookError::invalid_format(format!(
+            "unexpected head.weight shape: {head_sh:?}"
+        )));
+    }
+    let (ncls, d) = (head_sh[0], head_sh[1]);
+    let mut nblocks = 0usize;
+    while tensors.contains_key(&format!("blocks.{nblocks}.dw.weight")) {
+        nblocks += 1;
+    }
+    if nblocks == 0 {
+        return Err(CookbookError::invalid_format(
+            "no Conv1dBlock tensors (`blocks.0.dw.weight`) found".to_string(),
+        ));
+    }
+    let (dw0_sh, _) = get("blocks.0.dw.weight")?;
+    let (up0_sh, _) = get("blocks.0.up.weight")?;
+    let (se0_sh, _) = get("blocks.0.se.0.weight")?;
+    if dw0_sh.len() < 3 || up0_sh.is_empty() || se0_sh.is_empty() || se0_sh[0] == 0 {
+        return Err(CookbookError::invalid_format(
+            "invalid Conv1dBlock tensor shapes".to_string(),
+        ));
+    }
+    let (kernel_size, m, se_mid) = (dw0_sh[2], up0_sh[0], se0_sh[0]);
+    validate_block_dims(kernel_size, m, d, se_mid)?;
+    let cfg = RecBaseConfig {
+        ncls,
+        d,
+        nblocks,
+        stem_c: sc,
+        kernel_size,
+        exp: m / d,
+        se_red: m / se_mid,
+    };
+    Ok((cfg, m, se_mid))
+}
+
+fn validate_block_dims(kernel_size: usize, m: usize, d: usize, se_mid: usize) -> Result<()> {
+    if kernel_size == 0 || kernel_size % 2 == 0 || m == 0 || m % d != 0 || m % se_mid != 0 {
+        return Err(CookbookError::invalid_format(format!(
+            "invalid Conv1dBlock dims: k={kernel_size}, m={m}, d={d}, se_mid={se_mid}"
+        )));
+    }
+    Ok(())
+}
+
+fn checked_tensor_vec(
+    tensors: &BTreeMap<String, (Vec<usize>, Vec<f32>)>,
+    name: &str,
+    expected_len: usize,
+) -> Result<Vec<f32>> {
+    let (_, data) = tensors
+        .get(name)
+        .ok_or_else(|| CookbookError::invalid_format(format!("missing tensor `{name}`")))?;
+    if data.len() != expected_len {
+        return Err(CookbookError::invalid_format(format!(
+            "tensor `{name}` len {} != expected {expected_len}",
+            data.len()
+        )));
+    }
+    if data.iter().any(|v| !v.is_finite()) {
+        return Err(CookbookError::invalid_format(format!(
+            "tensor `{name}` contains non-finite values"
+        )));
+    }
+    Ok(data.clone())
+}
+
 fn extract_bn(
     tensors: &BTreeMap<String, (Vec<usize>, Vec<f32>)>,
     prefix: &str,
+    expected_c: usize,
 ) -> Result<BatchNormParams> {
-    let get = |suffix: &str| -> Result<Vec<f32>> {
-        let key = format!("{prefix}.{suffix}");
-        tensors
-            .get(&key)
-            .map(|(_, v)| v.clone())
-            .ok_or_else(|| CookbookError::invalid_format(format!("missing tensor `{key}`")))
-    };
+    let running_var = checked_tensor_vec(tensors, &format!("{prefix}.running_var"), expected_c)?;
+    if running_var.iter().any(|&v| v < 0.0) {
+        return Err(CookbookError::invalid_format(format!(
+            "tensor `{prefix}.running_var` contains negative variance"
+        )));
+    }
     Ok(BatchNormParams {
-        weight: get("weight")?,
-        bias: get("bias")?,
-        running_mean: get("running_mean")?,
-        running_var: get("running_var")?,
+        weight: checked_tensor_vec(tensors, &format!("{prefix}.weight"), expected_c)?,
+        bias: checked_tensor_vec(tensors, &format!("{prefix}.bias"), expected_c)?,
+        running_mean: checked_tensor_vec(tensors, &format!("{prefix}.running_mean"), expected_c)?,
+        running_var,
     })
 }
 
@@ -1143,13 +1225,24 @@ fn parse_safetensors_f32_entry(
     if dtype != "F32" {
         return Ok(None);
     }
-    let shape: Vec<usize> = val
+    let shape_arr = val
         .get("shape")
         .and_then(|v| v.as_array())
-        .ok_or_else(|| CookbookError::invalid_format(format!("missing shape for `{name}`")))?
-        .iter()
-        .map(|d| d.as_u64().unwrap_or(0) as usize)
-        .collect();
+        .ok_or_else(|| CookbookError::invalid_format(format!("missing shape for `{name}`")))?;
+    let mut shape = Vec::with_capacity(shape_arr.len());
+    let mut expected_elems = 1usize;
+    for dim_val in shape_arr {
+        let dim_u64 = dim_val
+            .as_u64()
+            .ok_or_else(|| CookbookError::invalid_format(format!("bad shape dim for `{name}`")))?;
+        let dim = usize::try_from(dim_u64).map_err(|_| {
+            CookbookError::invalid_format(format!("shape dim overflow for `{name}`"))
+        })?;
+        expected_elems = expected_elems.checked_mul(dim).ok_or_else(|| {
+            CookbookError::invalid_format(format!("shape product overflow for `{name}`"))
+        })?;
+        shape.push(dim);
+    }
     let offsets = val
         .get("data_offsets")
         .and_then(|v| v.as_array())
@@ -1161,8 +1254,20 @@ fn parse_safetensors_f32_entry(
             "bad data_offsets for `{name}`"
         )));
     }
-    let start = offsets[0].as_u64().unwrap_or(0) as usize;
-    let end = offsets[1].as_u64().unwrap_or(0) as usize;
+    let start_u64 = offsets[0]
+        .as_u64()
+        .ok_or_else(|| CookbookError::invalid_format(format!("bad start offset for `{name}`")))?;
+    let end_u64 = offsets[1]
+        .as_u64()
+        .ok_or_else(|| CookbookError::invalid_format(format!("bad end offset for `{name}`")))?;
+    let start = usize::try_from(start_u64).map_err(|_| {
+        CookbookError::invalid_format(format!("start offset overflow for `{name}`"))
+    })?;
+    let end = usize::try_from(end_u64)
+        .map_err(|_| CookbookError::invalid_format(format!("end offset overflow for `{name}`")))?;
+    let abs_start = data_start
+        .checked_add(start)
+        .ok_or_else(|| CookbookError::invalid_format(format!("offset overflow for `{name}`")))?;
     let abs_end = data_start
         .checked_add(end)
         .ok_or_else(|| CookbookError::invalid_format(format!("offset overflow for `{name}`")))?;
@@ -1171,7 +1276,12 @@ fn parse_safetensors_f32_entry(
             "out-of-bounds F32 slice for `{name}`"
         )));
     }
-    let slice = &bytes[data_start + start..data_start + end];
+    if (end - start) / 4 != expected_elems {
+        return Err(CookbookError::invalid_format(format!(
+            "tensor `{name}` byte length does not match shape {shape:?}"
+        )));
+    }
+    let slice = &bytes[abs_start..abs_end];
     let data = slice
         .chunks_exact(4)
         .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
@@ -1468,13 +1578,13 @@ fn se_forward(blk: &Conv1dBlock, s_pool: &[f32]) -> (Vec<f32>, Vec<f32>, Vec<f32
         se0_act[oc] = acc.max(0.0);
     }
     let mut se_gate = vec![0.0_f32; m];
-    for oc in 0..m {
+    for (oc, gate) in se_gate.iter_mut().enumerate().take(m) {
         let w_row = &blk.se2_w[oc * se_mid..(oc + 1) * se_mid];
         let mut acc = blk.se2_b[oc];
         for ic in 0..se_mid {
             acc += w_row[ic] * se0_act[ic];
         }
-        se_gate[oc] = sigmoid(acc);
+        *gate = sigmoid(acc);
     }
     (se0_pre, se0_act, se_gate)
 }
@@ -1594,9 +1704,9 @@ fn se_backward(
     }
 
     let mut d_se0_act = vec![0.0_f32; se_mid];
-    for oc in 0..m {
+    for (oc, &d_sg) in d_se_gate.iter().enumerate().take(m) {
         let g_sig = cache.se_gate[oc];
-        let d_pre = d_se_gate[oc] * g_sig * (1.0 - g_sig);
+        let d_pre = d_sg * g_sig * (1.0 - g_sig);
         grad.se2_b[oc] += d_pre;
         let w_row = &blk.se2_w[oc * se_mid..(oc + 1) * se_mid];
         let gw_row = &mut grad.se2_w[oc * se_mid..(oc + 1) * se_mid];
@@ -1607,12 +1717,8 @@ fn se_backward(
     }
 
     let mut d_s_pool = vec![0.0_f32; m];
-    for oc in 0..se_mid {
-        let d_pre = if cache.se0_pre[oc] > 0.0 {
-            d_se0_act[oc]
-        } else {
-            0.0
-        };
+    for (oc, &d_act) in d_se0_act.iter().enumerate().take(se_mid) {
+        let d_pre = if cache.se0_pre[oc] > 0.0 { d_act } else { 0.0 };
         grad.se0_b[oc] += d_pre;
         let w_row = &blk.se0_w[oc * m..(oc + 1) * m];
         let gw_row = &mut grad.se0_w[oc * m..(oc + 1) * m];

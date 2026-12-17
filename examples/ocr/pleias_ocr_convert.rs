@@ -66,7 +66,7 @@ struct Args {
     parity_width: usize,
 }
 
-fn read_f32_bin(path: &PathBuf) -> Result<Vec<f32>> {
+fn read_f32_bin(path: &std::path::Path) -> Result<Vec<f32>> {
     let bytes = std::fs::read(path)?;
     if bytes.len() % 4 != 0 {
         return Err(CookbookError::invalid_format(
@@ -77,6 +77,60 @@ fn read_f32_bin(path: &PathBuf) -> Result<Vec<f32>> {
         .chunks_exact(4)
         .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
         .collect())
+}
+
+fn verify_pytorch_parity(args: &Args, reloaded: &RecBase) -> Result<()> {
+    if args.parity_input.is_some() ^ args.parity_logits.is_some() {
+        return Err(CookbookError::Validation(
+            "--parity-input and --parity-logits must be provided together".to_string(),
+        ));
+    }
+    let (Some(ref pin), Some(ref plog)) = (&args.parity_input, &args.parity_logits) else {
+        return Ok(());
+    };
+    let p_in = read_f32_bin(pin)?;
+    let p_ref = read_f32_bin(plog)?;
+    let w = args.parity_width;
+    if w < 4 {
+        return Err(CookbookError::Validation(format!(
+            "--parity-width must be >= 4, got {w}"
+        )));
+    }
+    let w_pad = w.div_ceil(4) * 4;
+    if p_in.len() != 64 * w_pad {
+        return Err(CookbookError::Validation(format!(
+            "parity input length {} != expected 64 * {w_pad} = {}",
+            p_in.len(),
+            64 * w_pad
+        )));
+    }
+    let out = reloaded.forward(&p_in, w, w_pad);
+    if out.logits.len() != p_ref.len() {
+        return Err(CookbookError::Validation(format!(
+            "parity logits length mismatch: got {}, expected {}",
+            out.logits.len(),
+            p_ref.len()
+        )));
+    }
+    let max_err = out
+        .logits
+        .iter()
+        .zip(p_ref.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0_f32, f32::max);
+    println!("PyTorch numerical parity max_abs_err: {max_err:.2e}");
+    if let Some(ref vp) = args.vocab {
+        let vocab = Vocab::from_json_file(vp)?;
+        vocab.validate_for_model(reloaded.config.ncls)?;
+        let (pred, conf) = ctc_greedy_decode(&out.logits, out.t_len, out.ncls, &vocab);
+        println!("Decoded parity line: {pred:?} (conf={conf:.4})");
+    }
+    if max_err >= 1e-4 {
+        return Err(CookbookError::Validation(format!(
+            "PyTorch forward parity violated: max_abs_err={max_err}"
+        )));
+    }
+    Ok(())
 }
 
 fn main() -> Result<()> {
@@ -135,7 +189,7 @@ fn main() -> Result<()> {
     let fp32_bytes = std::fs::metadata(&fp32_path)?.len();
     let int8_bytes = std::fs::metadata(&int8_path)?.len();
     println!(
-        "Exported {} params -> FP32 {} bytes ({:.2} MB), INT8 {} bytes ({:.2} MB, {:.2}x smaller)",
+        "Exported {} params -> FP32 {} bytes ({:.2} MiB), INT8 {} bytes ({:.2} MiB, {:.2}x smaller)",
         model.param_count(),
         fp32_bytes,
         fp32_bytes as f64 / 1_048_576.0,
@@ -158,40 +212,13 @@ fn main() -> Result<()> {
         .map(|(a, b)| (a - b).abs())
         .fold(0.0_f32, f32::max);
     println!("APR v2 FP32 roundtrip max_abs_err: {max_rt_err:.2e}");
-    assert!(
-        max_rt_err < 1e-6,
-        "APR v2 roundtrip parity failed: {max_rt_err}"
-    );
-
-    // Optional PyTorch numerical parity check.
-    if let (Some(ref pin), Some(ref plog)) = (args.parity_input, args.parity_logits) {
-        let p_in = read_f32_bin(pin)?;
-        let p_ref = read_f32_bin(plog)?;
-        let w = args.parity_width;
-        let w_pad = w.div_ceil(4) * 4;
-        let out = reloaded.forward(&p_in, w, w_pad);
-        assert_eq!(
-            out.logits.len(),
-            p_ref.len(),
-            "parity logits length mismatch"
-        );
-        let max_err = out
-            .logits
-            .iter()
-            .zip(p_ref.iter())
-            .map(|(a, b)| (a - b).abs())
-            .fold(0.0_f32, f32::max);
-        println!("PyTorch numerical parity max_abs_err: {max_err:.2e}");
-        if let Some(ref vp) = args.vocab {
-            let vocab = Vocab::from_json_file(vp)?;
-            let (pred, conf) = ctc_greedy_decode(&out.logits, out.t_len, out.ncls, &vocab);
-            println!("Decoded parity line: {pred:?} (conf={conf:.4})");
-        }
-        assert!(
-            max_err < 1e-4,
-            "PyTorch forward parity violated: max_abs_err={max_err}"
-        );
+    if max_rt_err >= 1e-6 {
+        return Err(CookbookError::Validation(format!(
+            "APR v2 roundtrip parity failed: {max_rt_err}"
+        )));
     }
+
+    verify_pytorch_parity(&args, &reloaded)?;
 
     Ok(())
 }

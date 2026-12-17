@@ -30,8 +30,8 @@ use apr_cookbook::ocr::eval::{build_receipt, evaluate_split};
 use apr_cookbook::ocr::finetune::{cache_prefix_features, finetune_tail, FinetuneConfig};
 use apr_cookbook::ocr::model::{AprExportQuant, RecBase, RecBaseConfig};
 use apr_cookbook::ocr::synth::{
-    builtin_code_terminal_lines, builtin_general_latin_lines, mine_code_lines, FontBank, LineImage,
-    RenderOptions,
+    builtin_code_terminal_lines, builtin_general_latin_lines, mine_code_lines_split, CorpusSplit,
+    FontBank, LineImage, RenderOptions,
 };
 use apr_cookbook::ocr::Vocab;
 use apr_cookbook::prelude::*;
@@ -95,7 +95,7 @@ struct Args {
     seed: u64,
 }
 
-fn load_model_auto(path: &PathBuf) -> Result<RecBase> {
+fn load_model_auto(path: &std::path::Path) -> Result<RecBase> {
     let ext = path
         .extension()
         .and_then(|s| s.to_str())
@@ -142,16 +142,25 @@ fn build_text_splits(args: &Args, is_real: bool) -> (Vec<String>, Vec<String>, V
             vec!["The quick brown fox.".to_string()],
         );
     }
-    let total_needed = args.train_lines + args.eval_lines;
-    let mined = mine_code_lines(&args.corpus_dir, total_needed, args.seed);
-    let split_at = args.eval_lines.min(mined.len() / 3).max(16);
+    let mined_eval = mine_code_lines_split(
+        &args.corpus_dir,
+        args.eval_lines,
+        args.seed,
+        CorpusSplit::Eval,
+    );
+    let mined_train = mine_code_lines_split(
+        &args.corpus_dir,
+        args.train_lines,
+        args.seed,
+        CorpusSplit::Train,
+    );
     let curated = builtin_code_terminal_lines();
     let mut eval_code: Vec<String> = curated.iter().step_by(2).cloned().collect();
-    eval_code.extend(mined[..split_at].iter().cloned());
+    eval_code.extend(mined_eval);
     eval_code.truncate(args.eval_lines);
 
     let mut train_code: Vec<String> = curated.iter().skip(1).step_by(2).cloned().collect();
-    train_code.extend(mined[split_at..].iter().cloned());
+    train_code.extend(mined_train);
     let latin_all = builtin_general_latin_lines();
     for l in latin_all.iter().take(8) {
         train_code.push(l.clone());
@@ -250,12 +259,23 @@ fn main() -> Result<()> {
     let t_start = Instant::now();
 
     let is_real = args.base_weights.is_some();
-    let vocab = match args.vocab {
-        Some(ref p) => Vocab::from_json_file(p)?,
-        None => Vocab::default_ascii(),
+    let vocab = if let Some(ref p) = args.vocab {
+        Vocab::from_json_file(p)?
+    } else if let Some(ref bw) = args.base_weights {
+        if let Some(sibling) = Vocab::discover_sibling(bw) {
+            Vocab::from_json_file(sibling)?
+        } else {
+            Vocab::default_ascii()
+        }
+    } else {
+        Vocab::default_ascii()
     };
     let base_model = match args.base_weights {
-        Some(ref p) => load_model_auto(p)?,
+        Some(ref p) => {
+            let m = load_model_auto(p)?;
+            vocab.validate_for_model(m.config.ncls)?;
+            m
+        }
         None => RecBase::random_init(RecBaseConfig::tiny_test(vocab.num_classes()), args.seed),
     };
 
@@ -349,12 +369,12 @@ fn main() -> Result<()> {
         report.total_steps,
         t_train.elapsed().as_secs_f64()
     );
-    assert!(
-        report.loss_decreased(),
-        "falsifier broke: CTC loss did not decrease ({} -> {})",
-        report.loss_initial,
-        report.loss_final
-    );
+    if !report.loss_decreased() {
+        return Err(CookbookError::Validation(format!(
+            "falsifier broke: CTC loss did not decrease ({} -> {})",
+            report.loss_initial, report.loss_final
+        )));
+    }
 
     let (ft_code_m, ft_code_preds) = evaluate_split(&ft_model, &eval_code_samples, &vocab);
     let (ft_latin_m, _) = evaluate_split(&ft_model, &eval_latin_samples, &vocab);

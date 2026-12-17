@@ -85,9 +85,19 @@ pub struct EvalReceipt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finetuned_int8_code_metrics: Option<SplitMetrics>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finetuned_int8_unseen_metrics: Option<SplitMetrics>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finetuned_int8_latin_metrics: Option<SplitMetrics>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unseen_font_base_metrics: Option<SplitMetrics>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unseen_font_ft_metrics: Option<SplitMetrics>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub seen_fonts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unseen_fonts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub latin_fonts: Vec<String>,
     pub base_latin_metrics: SplitMetrics,
     pub finetuned_latin_metrics: SplitMetrics,
     pub code_cer_delta: f64,
@@ -283,8 +293,13 @@ pub fn build_receipt(
         base_code_metrics: base_code,
         finetuned_code_metrics: ft_code,
         finetuned_int8_code_metrics: None,
+        finetuned_int8_unseen_metrics: None,
+        finetuned_int8_latin_metrics: None,
         unseen_font_base_metrics: None,
         unseen_font_ft_metrics: None,
+        seen_fonts: Vec::new(),
+        unseen_fonts: Vec::new(),
+        latin_fonts: Vec::new(),
         base_latin_metrics: base_latin,
         finetuned_latin_metrics: ft_latin,
         code_cer_delta,

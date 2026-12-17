@@ -60,7 +60,7 @@ struct Args {
     multiline: bool,
 
     /// Print only recognized text lines (no timing/confidence header).
-    #[arg(long, default_value_t = false)]
+    #[arg(long, default_value_t = false, conflicts_with = "json")]
     raw: bool,
 
     /// Output structured JSON.
@@ -94,39 +94,58 @@ fn resolve_vocab(args: &Args) -> Result<Vocab> {
 }
 
 fn run_multiline(args: &Args, model: &RecBase, vocab: &Vocab, img_path: &Path) -> Result<()> {
+    let t0 = Instant::now();
     let lines = LineImage::load_png_multiline(img_path)?;
     let mut rows = Vec::with_capacity(lines.len());
     for line in &lines {
         let (input, w, w_pad) = line.to_model_input(true);
         let out = model.forward(&input, w, w_pad);
         let (pred, conf) = ctc_greedy_decode(&out.logits, out.t_len, out.ncls, vocab);
-        rows.push((pred, conf));
+        rows.push((pred, conf, line.width, out.t_len, line.is_dark_crop()));
     }
+    let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
     if args.json {
+        let joined = rows
+            .iter()
+            .map(|(t, ..)| t.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
         let json_rows: Vec<serde_json::Value> = rows
             .iter()
             .enumerate()
-            .map(|(i, (t, c))| serde_json::json!({"line": i + 1, "text": t, "confidence": c}))
+            .map(|(i, (t, c, w, f, d))| {
+                serde_json::json!({
+                    "line": i + 1,
+                    "text": t,
+                    "confidence": c,
+                    "width_px": w,
+                    "frames": f,
+                    "dark_crop": d,
+                })
+            })
             .collect();
         println!(
             "{}",
             serde_json::to_string_pretty(&serde_json::json!({
                 "image": img_path.display().to_string(),
+                "text": joined,
+                "elapsed_ms": elapsed_ms,
                 "lines": json_rows,
             }))
             .map_err(|e| CookbookError::Serialization(e.to_string()))?
         );
     } else if args.raw {
-        for (pred, _) in &rows {
+        for (pred, ..) in &rows {
             println!("{pred}");
         }
     } else {
         println!(
-            "Segmented {} line(s) from {}",
+            "Segmented {} line(s) from {} in {:.2}ms",
             rows.len(),
-            img_path.display()
+            img_path.display(),
+            elapsed_ms
         );
-        for (idx, (pred, conf)) in rows.iter().enumerate() {
+        for (idx, (pred, conf, ..)) in rows.iter().enumerate() {
             println!("[{:02}] (conf={conf:.4}) {pred}", idx + 1);
         }
     }
@@ -141,6 +160,9 @@ fn main() -> Result<()> {
         return Err(CookbookError::Validation(
             "--multiline requires --image <screenshot.png>".to_string(),
         ));
+    }
+    if args.dark && args.image.is_some() {
+        eprintln!("warning: --dark only applies to synthetic --text rendering (dark PNGs are auto-detected)");
     }
 
     let vocab = resolve_vocab(&args)?;

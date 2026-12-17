@@ -1,6 +1,6 @@
 # Sovereign Code & Terminal OCR (`pleias-ocr-code-apr`)
 
-Fine-tune [`PleIAs/Pleias-OCR`](https://huggingface.co/PleIAs/Pleias-OCR) `rec_base` (2.79M-parameter `RecFast` Latin line recognizer, MIT license) in **100% pure Rust** (`aprender` + `rayon` + `fontdue`, zero Python, zero `unsafe`) for **monospace code, dark/light terminal screenshots, and TUI frames**, then export native `.apr` v2 (FP32 + INT8) and `strict=True` PyTorch `.safetensors` to Hugging Face ([`paiml/pleias-ocr-code-apr`](https://huggingface.co/paiml/pleias-ocr-code-apr)).
+Fine-tune [`PleIAs/Pleias-OCR`](https://huggingface.co/PleIAs/Pleias-OCR) `rec_base` (2.80M-parameter `RecFast` Latin line recognizer, MIT license) in **100% pure Rust** (`aprender` + `rayon` + `fontdue`, zero Python, zero `unsafe`) for **monospace code, dark/light terminal screenshots, and TUI frames**, then export native `.apr` v2 (FP32 + INT8) and `strict=True` PyTorch `.safetensors` to Hugging Face ([`paiml/pleias-ocr-code-apr`](https://huggingface.co/paiml/pleias-ocr-code-apr)).
 
 ## Quickstart (Zero Python, Rust >= 1.89)
 

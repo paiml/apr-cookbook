@@ -64,7 +64,12 @@ impl LineImage {
         let w = self.width.max(4);
         let w_pad = w.div_ceil(4) * 4;
         let mut out = vec![0.0_f32; LINE_HEIGHT * w_pad];
-        for y in 0..self.height.min(LINE_HEIGHT) {
+        let max_rows = self
+            .pixels
+            .len()
+            .checked_div(self.width)
+            .map_or(0, |r| self.height.min(LINE_HEIGHT).min(r));
+        for y in 0..max_rows {
             for x in 0..self.width.min(w) {
                 let raw = self.pixels[y * self.width + x];
                 let g = if invert { 255 - raw } else { raw };
@@ -130,11 +135,18 @@ impl LineImage {
     }
 }
 
+const MAX_PNG_DIM: usize = 16_384;
+const MAX_PNG_PIXELS: usize = 64_000_000;
+const MAX_PNG_BYTES: usize = 64 * 1024 * 1024;
+
 fn decode_png_gray(path: &Path) -> Result<(Vec<u8>, usize, usize)> {
     let file = File::open(path).map_err(|e| {
         CookbookError::invalid_format(format!("failed to open image `{}`: {e}", path.display()))
     })?;
-    let mut decoder = png::Decoder::new(file);
+    let limits = png::Limits {
+        bytes: MAX_PNG_BYTES,
+    };
+    let mut decoder = png::Decoder::new_with_limits(file, limits);
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut reader = decoder.read_info().map_err(|e| {
         CookbookError::invalid_format(format!(
@@ -142,7 +154,28 @@ fn decode_png_gray(path: &Path) -> Result<(Vec<u8>, usize, usize)> {
             path.display()
         ))
     })?;
-    let mut buf = vec![0u8; reader.output_buffer_size()];
+    let info_hdr = reader.info();
+    let w = info_hdr.width as usize;
+    let h = info_hdr.height as usize;
+    if w == 0
+        || h == 0
+        || w > MAX_PNG_DIM
+        || h > MAX_PNG_DIM
+        || w.checked_mul(h).map_or(true, |n| n > MAX_PNG_PIXELS)
+    {
+        return Err(CookbookError::invalid_format(format!(
+            "PNG `{}` dimensions {w}x{h} exceed safety limits ({MAX_PNG_DIM}px / {MAX_PNG_PIXELS}px^2)",
+            path.display()
+        )));
+    }
+    let out_size = reader.output_buffer_size();
+    if out_size > MAX_PNG_BYTES {
+        return Err(CookbookError::invalid_format(format!(
+            "PNG `{}` decoded buffer ({out_size} bytes) exceeds limit ({MAX_PNG_BYTES})",
+            path.display()
+        )));
+    }
+    let mut buf = vec![0u8; out_size];
     let info = reader.next_frame(&mut buf).map_err(|e| {
         CookbookError::invalid_format(format!(
             "failed to read PNG frame `{}`: {e}",
@@ -150,10 +183,13 @@ fn decode_png_gray(path: &Path) -> Result<(Vec<u8>, usize, usize)> {
         ))
     })?;
     let raw = &buf[..info.buffer_size()];
-    let w = info.width as usize;
-    let h = info.height as usize;
-    let gray = convert_pixels_to_gray(raw, w, h, info.color_type)?;
-    Ok((gray, w, h))
+    let gray = convert_pixels_to_gray(
+        raw,
+        info.width as usize,
+        info.height as usize,
+        info.color_type,
+    )?;
+    Ok((gray, info.width as usize, info.height as usize))
 }
 
 fn convert_pixels_to_gray(
@@ -162,39 +198,52 @@ fn convert_pixels_to_gray(
     h: usize,
     color_type: png::ColorType,
 ) -> Result<Vec<u8>> {
-    let n = w * h;
+    let n = w
+        .checked_mul(h)
+        .ok_or_else(|| CookbookError::invalid_format("PNG dimensions overflow".to_string()))?;
     let mut gray = vec![255u8; n];
+    let need = |ch: usize| -> Result<()> {
+        let req = n
+            .checked_mul(ch)
+            .ok_or_else(|| CookbookError::invalid_format("PNG buffer size overflow".to_string()))?;
+        if raw.len() < req {
+            return Err(CookbookError::invalid_format(format!(
+                "PNG frame buffer ({} B) shorter than required {req} B",
+                raw.len()
+            )));
+        }
+        Ok(())
+    };
     match color_type {
         png::ColorType::Grayscale => {
-            if raw.len() < n {
-                return Err(CookbookError::invalid_format(
-                    "PNG grayscale buffer shorter than width*height".to_string(),
-                ));
-            }
+            need(1)?;
             gray.copy_from_slice(&raw[..n]);
         }
         png::ColorType::GrayscaleAlpha => {
-            for i in 0..n {
+            need(2)?;
+            for (i, dst) in gray.iter_mut().enumerate() {
                 let g = f32::from(raw[i * 2]);
                 let a = f32::from(raw[i * 2 + 1]) / 255.0;
-                gray[i] = (255.0 * (1.0 - a) + g * a).clamp(0.0, 255.0) as u8;
+                *dst = (255.0 * (1.0 - a) + g * a).clamp(0.0, 255.0) as u8;
             }
         }
         png::ColorType::Rgb => {
-            for i in 0..n {
+            need(3)?;
+            for (i, dst) in gray.iter_mut().enumerate() {
                 let luma = 0.299 * f32::from(raw[i * 3])
                     + 0.587 * f32::from(raw[i * 3 + 1])
                     + 0.114 * f32::from(raw[i * 3 + 2]);
-                gray[i] = luma.clamp(0.0, 255.0) as u8;
+                *dst = luma.clamp(0.0, 255.0) as u8;
             }
         }
         png::ColorType::Rgba => {
-            for i in 0..n {
+            need(4)?;
+            for (i, dst) in gray.iter_mut().enumerate() {
                 let luma = 0.299 * f32::from(raw[i * 4])
                     + 0.587 * f32::from(raw[i * 4 + 1])
                     + 0.114 * f32::from(raw[i * 4 + 2]);
                 let a = f32::from(raw[i * 4 + 3]) / 255.0;
-                gray[i] = (255.0 * (1.0 - a) + luma * a).clamp(0.0, 255.0) as u8;
+                *dst = (255.0 * (1.0 - a) + luma * a).clamp(0.0, 255.0) as u8;
             }
         }
         other @ png::ColorType::Indexed => {
@@ -213,11 +262,14 @@ fn convert_pixels_to_gray(
 /// and trims horizontal whitespace margins per detected text band.
 #[must_use]
 pub fn segment_lines(gray: &[u8], width: usize, height: usize) -> Vec<LineImage> {
-    if width == 0 || height == 0 || gray.len() < width * height {
+    let Some(total) = width.checked_mul(height) else {
+        return Vec::new();
+    };
+    if width == 0 || height == 0 || gray.len() < total {
         return Vec::new();
     }
-    let bg_med = median_pixel(&gray[..width * height]);
-    let fg_mask = compute_fg_mask(&gray[..width * height], width, height, bg_med);
+    let bg_med = median_pixel(&gray[..total]);
+    let fg_mask = compute_fg_mask(&gray[..total], width, height, bg_med);
 
     let mut row_ink = vec![0usize; height];
     for y in 0..height {
@@ -245,7 +297,7 @@ fn median_pixel(pixels: &[u8]) -> u8 {
     for &p in pixels {
         hist[usize::from(p)] += 1;
     }
-    let half = pixels.len() / 2;
+    let half = pixels.len() / 2 + 1;
     let mut acc = 0usize;
     for (val, &cnt) in hist.iter().enumerate() {
         acc += cnt;
@@ -292,12 +344,12 @@ fn find_ink_bands(row_ink: &[usize], min_ink: usize) -> Vec<(usize, usize)> {
             start = y;
         } else if cnt < min_ink && in_band {
             in_band = false;
-            if y - start >= 5 {
+            if y - start >= 2 {
                 bands.push((start, y));
             }
         }
     }
-    if in_band && row_ink.len() - start >= 5 {
+    if in_band && row_ink.len() - start >= 2 {
         bands.push((start, row_ink.len()));
     }
     bands
@@ -372,6 +424,24 @@ impl FontBank {
             "/System/Library/Fonts/Supplemental/Courier New.ttf".to_string(),
             "/usr/share/fonts/truetype/msttcorefonts/Courier_New.ttf".to_string(),
             "/usr/share/fonts/truetype/msttcorefonts/Andale_Mono.ttf".to_string(),
+        ];
+        Self::from_paths(&candidates)
+    }
+
+    /// Discover proportional serif/sans-serif system fonts for honest Latin prose
+    /// anti-forgetting evaluation (separate from monospace code fonts).
+    #[must_use]
+    pub fn discover_system_proportional() -> Self {
+        let candidates = vec![
+            "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf".to_string(),
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf".to_string(),
+            "/usr/share/fonts/truetype/liberation2/LiberationSerif-Regular.ttf".to_string(),
+            "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf".to_string(),
+            "/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf".to_string(),
+            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf".to_string(),
+            "/usr/share/fonts/truetype/freefont/FreeSerif.ttf".to_string(),
+            "/System/Library/Fonts/Supplemental/Georgia.ttf".to_string(),
+            "/System/Library/Fonts/Supplemental/Times New Roman.ttf".to_string(),
         ];
         Self::from_paths(&candidates)
     }
@@ -576,7 +646,7 @@ fn theme_colors(dark_theme: bool, rng: &mut StdRng) -> (u8, u8) {
 
 fn apply_video_slide_degradation(img: &mut LineImage, rng: &mut StdRng) {
     // 1. Optional gentle 3x3 blur (simulates 720p/1080p video downscaling).
-    if rng.gen_bool(0.45) {
+    if rng.gen_bool(0.45) && img.width >= 3 && img.height >= 3 {
         let w = img.width;
         let h = img.height;
         let src = img.pixels.clone();
@@ -636,7 +706,7 @@ fn render_bitmap_fallback(text: &str, opts: &RenderOptions, rng: &mut StdRng) ->
 }
 
 fn resize_line(src: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> LineImage {
-    if sh > dh && sw > dw {
+    if sh > dh || sw > dw {
         return resize_area(src, sw, sh, dw, dh);
     }
     resize_bilinear(src, sw, sh, dw, dh)
@@ -644,19 +714,26 @@ fn resize_line(src: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> LineIm
 
 fn resize_area(src: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> LineImage {
     let mut out = vec![255u8; dw * dh];
-    let sx_scale = sw as f32 / dw.max(1) as f32;
-    let sy_scale = sh as f32 / dh.max(1) as f32;
+    if sw == 0 || sh == 0 || dw == 0 || dh == 0 {
+        return LineImage {
+            pixels: out,
+            width: dw,
+            height: dh,
+        };
+    }
+    let sx_scale = sw as f32 / dw as f32;
+    let sy_scale = sh as f32 / dh as f32;
     for y in 0..dh {
         let y0 = ((y as f32) * sy_scale).floor() as usize;
         let y1 = (((y + 1) as f32) * sy_scale).ceil().min(sh as f32) as usize;
         for x in 0..dw {
             let x0 = ((x as f32) * sx_scale).floor() as usize;
             let x1 = (((x + 1) as f32) * sx_scale).ceil().min(sw as f32) as usize;
-            let mut sum = 0u32;
-            let mut cnt = 0u32;
+            let mut sum = 0u64;
+            let mut cnt = 0u64;
             for sy in y0..y1.max(y0 + 1).min(sh) {
                 for sx in x0..x1.max(x0 + 1).min(sw) {
-                    sum += u32::from(src[sy * sw + sx]);
+                    sum += u64::from(src[sy * sw + sx]);
                     cnt += 1;
                 }
             }
@@ -672,6 +749,13 @@ fn resize_area(src: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> LineIm
 
 fn resize_bilinear(src: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> LineImage {
     let mut out = vec![255u8; dw * dh];
+    if sw == 0 || sh == 0 || dw == 0 || dh == 0 {
+        return LineImage {
+            pixels: out,
+            width: dw,
+            height: dh,
+        };
+    }
     let sx_scale = sw as f32 / dw.max(1) as f32;
     let sy_scale = sh as f32 / dh.max(1) as f32;
     for y in 0..dh {
@@ -806,9 +890,32 @@ fn is_interesting_code_line(raw: &str) -> Option<String> {
     has_punct.then(|| trimmed.to_string())
 }
 
+/// Deterministic train/eval partition for mined source lines.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CorpusSplit {
+    /// All lines (no hash partition).
+    All,
+    /// Strictly training lines (~80%, `blake3(line)[0] >= 51`).
+    Train,
+    /// Strictly held-out evaluation lines (~20%, `blake3(line)[0] < 51`).
+    Eval,
+}
+
 /// Mine deduplicated printable-ASCII source lines from a directory tree (excluding curated lines).
 #[must_use]
 pub fn mine_code_lines(root: impl AsRef<Path>, max_lines: usize, seed: u64) -> Vec<String> {
+    mine_code_lines_split(root, max_lines, seed, CorpusSplit::All)
+}
+
+/// Mine deduplicated source lines restricted to a deterministic content-hash partition
+/// so training and evaluation splits are mathematically disjoint regardless of seed.
+#[must_use]
+pub fn mine_code_lines_split(
+    root: impl AsRef<Path>,
+    max_lines: usize,
+    seed: u64,
+    split: CorpusSplit,
+) -> Vec<String> {
     let mut files = Vec::new();
     collect_source_files(root.as_ref(), &mut files);
     files.sort();
@@ -819,7 +926,12 @@ pub fn mine_code_lines(root: impl AsRef<Path>, max_lines: usize, seed: u64) -> V
     for path in files {
         if let Ok(content) = std::fs::read_to_string(&path) {
             for line in content.lines().filter_map(is_interesting_code_line) {
-                if seen.insert(line.clone()) {
+                let in_split = match split {
+                    CorpusSplit::All => true,
+                    CorpusSplit::Eval => blake3::hash(line.as_bytes()).as_bytes()[0] < 51,
+                    CorpusSplit::Train => blake3::hash(line.as_bytes()).as_bytes()[0] >= 51,
+                };
+                if in_split && seen.insert(line.clone()) {
                     lines.push(line);
                 }
             }

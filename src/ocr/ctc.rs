@@ -19,7 +19,7 @@ pub fn ctc_greedy_decode(
     ncls: usize,
     vocab: &Vocab,
 ) -> (String, f32) {
-    if t_len == 0 || ncls == 0 {
+    if t_len == 0 || ncls == 0 || t_len.checked_mul(ncls).map_or(true, |n| logits.len() < n) {
         return (String::new(), 0.0);
     }
 
@@ -41,7 +41,11 @@ pub fn ctc_greedy_decode(
         for &v in row {
             sum_exp += f64::from(v - best_val).exp();
         }
-        let prob = 1.0 / sum_exp.max(1e-30);
+        let prob = if sum_exp.is_finite() && sum_exp > 0.0 {
+            (1.0 / sum_exp).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         conf_sum += prob;
 
         if best_id != prev && best_id > 1 {
@@ -195,9 +199,10 @@ pub fn ctc_loss_and_grad(
         || ncls == 0
         || targets.is_empty()
         || t_len < ctc_min_frames(targets)
-        || targets.iter().any(|&y| y >= ncls)
+        || targets.iter().any(|&y| y == 0 || y >= ncls)
+        || t_len.checked_mul(ncls).map_or(true, |n| logits.len() < n)
     {
-        return (0.0, vec![0.0_f32; t_len * ncls]);
+        return (0.0, vec![0.0_f32; t_len.saturating_mul(ncls)]);
     }
 
     let s_len = 2 * targets.len() + 1;

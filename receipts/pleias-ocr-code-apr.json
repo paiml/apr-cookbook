@@ -1,65 +1,102 @@
 {
   "schema": "apr-ocr-eval-receipt/v1",
   "model_name": "paiml/pleias-ocr-code-apr",
-  "upstream_source": "/home/noah/.gemini/antigravity-cli/brain/68f37a28-104a-4e6e-97fd-d66c7a69f954/scratch/pleias_upstream/rec_base.safetensors",
+  "upstream_source": "hf://PleIAs/Pleias-OCR/torch/rec_base.safetensors",
   "base_code_metrics": {
     "num_lines": 120,
-    "cer": 0.01456953642384106,
-    "wer": 0.10268562401263823,
-    "exact_match_rate": 0.6666666666666666,
-    "hard_punct_cer": 0.05067873303167421,
-    "mean_confidence": 0.9880105877916018
+    "cer": 0.01427316644707949,
+    "wer": 0.11993243243243243,
+    "exact_match_rate": 0.725,
+    "hard_punct_cer": 0.054708520179372194,
+    "mean_confidence": 0.9887246936559677
   },
   "finetuned_code_metrics": {
     "num_lines": 120,
-    "cer": 0.0017660044150110375,
-    "wer": 0.004739336492890996,
-    "exact_match_rate": 0.9833333333333333,
-    "hard_punct_cer": 0.005429864253393665,
-    "mean_confidence": 0.99776441603899
+    "cer": 0.001976284584980237,
+    "wer": 0.010135135135135136,
+    "exact_match_rate": 0.9666666666666667,
+    "hard_punct_cer": 0.008071748878923767,
+    "mean_confidence": 0.9974518338839213
   },
   "finetuned_int8_code_metrics": {
     "num_lines": 120,
-    "cer": 0.0015452538631346578,
-    "wer": 0.004739336492890996,
-    "exact_match_rate": 0.9833333333333333,
-    "hard_punct_cer": 0.004524886877828055,
-    "mean_confidence": 0.9977135062217712
+    "cer": 0.0013175230566534915,
+    "wer": 0.008445945945945946,
+    "exact_match_rate": 0.975,
+    "hard_punct_cer": 0.0053811659192825115,
+    "mean_confidence": 0.9975629597902298
+  },
+  "finetuned_int8_unseen_metrics": {
+    "num_lines": 60,
+    "cer": 0.010831889081455806,
+    "wer": 0.09061488673139159,
+    "exact_match_rate": 0.8,
+    "hard_punct_cer": 0.023972602739726026,
+    "mean_confidence": 0.9968776146570841
+  },
+  "finetuned_int8_latin_metrics": {
+    "num_lines": 32,
+    "cer": 0.011101622544833475,
+    "wer": 0.1597222222222222,
+    "exact_match_rate": 0.65625,
+    "hard_punct_cer": 0.019417475728155338,
+    "mean_confidence": 0.9960794355720282
   },
   "unseen_font_base_metrics": {
     "num_lines": 60,
-    "cer": 0.038227628149435276,
-    "wer": 0.24260355029585798,
-    "exact_match_rate": 0.4666666666666667,
-    "hard_punct_cer": 0.13774597495527727,
-    "mean_confidence": 0.9842004378636678
+    "cer": 0.038128249566724434,
+    "wer": 0.29449838187702265,
+    "exact_match_rate": 0.5,
+    "hard_punct_cer": 0.1232876712328767,
+    "mean_confidence": 0.9874767730633418
   },
   "unseen_font_ft_metrics": {
     "num_lines": 60,
-    "cer": 0.007384882710686359,
-    "wer": 0.05917159763313609,
-    "exact_match_rate": 0.8833333333333333,
-    "hard_punct_cer": 0.01967799642218247,
-    "mean_confidence": 0.9970799694458644
+    "cer": 0.011265164644714038,
+    "wer": 0.09385113268608414,
+    "exact_match_rate": 0.8,
+    "hard_punct_cer": 0.025684931506849314,
+    "mean_confidence": 0.9971272190411885
   },
+  "seen_fonts": [
+    "JetBrainsMono-Regular",
+    "SourceCodePro-Regular",
+    "SourceCodePro-Semibold",
+    "DejaVuSansMono",
+    "DejaVuSansMono-Bold",
+    "LiberationMono-Regular",
+    "NotoSansMono-Regular",
+    "NotoSansMono-Bold"
+  ],
+  "unseen_fonts": [
+    "Courier_New",
+    "Andale_Mono"
+  ],
+  "latin_fonts": [
+    "DejaVuSerif",
+    "DejaVuSans",
+    "LiberationSerif-Regular",
+    "LiberationSans-Regular",
+    "FreeSerif"
+  ],
   "base_latin_metrics": {
     "num_lines": 32,
-    "cer": 0.032877882152006835,
-    "wer": 0.04861111111111111,
-    "exact_match_rate": 0.6875,
-    "hard_punct_cer": 0.038834951456310676,
-    "mean_confidence": 0.9966979138553143
+    "cer": 0.020068317677198976,
+    "wer": 0.2881944444444444,
+    "exact_match_rate": 0.40625,
+    "hard_punct_cer": 0.009708737864077669,
+    "mean_confidence": 0.992255337536335
   },
   "finetuned_latin_metrics": {
     "num_lines": 32,
-    "cer": 0.032877882152006835,
-    "wer": 0.04513888888888889,
-    "exact_match_rate": 0.6875,
-    "hard_punct_cer": 0.05825242718446602,
-    "mean_confidence": 0.9979426991194487
+    "cer": 0.01067463706233988,
+    "wer": 0.1527777777777778,
+    "exact_match_rate": 0.65625,
+    "hard_punct_cer": 0.019417475728155338,
+    "mean_confidence": 0.9959724359214306
   },
-  "code_cer_delta": -0.012803532008830023,
-  "hard_punct_cer_delta": -0.04524886877828054,
+  "code_cer_delta": -0.012296881862099252,
+  "hard_punct_cer_delta": -0.046636771300448424,
   "latin_cer_regression": 0.0,
   "max_allowed_latin_regression": 0.02,
   "gate_passed": true,
@@ -70,44 +107,44 @@
   "token_recovery": [
     {
       "token": "->",
-      "ref_count": 13,
-      "base_matched": 9,
-      "finetuned_matched": 13
+      "ref_count": 8,
+      "base_matched": 5,
+      "finetuned_matched": 8
     },
     {
       "token": "=>",
+      "ref_count": 4,
+      "base_matched": 0,
+      "finetuned_matched": 4
+    },
+    {
+      "token": "::",
+      "ref_count": 23,
+      "base_matched": 23,
+      "finetuned_matched": 23
+    },
+    {
+      "token": "()",
+      "ref_count": 41,
+      "base_matched": 37,
+      "finetuned_matched": 41
+    },
+    {
+      "token": "+=",
       "ref_count": 2,
       "base_matched": 0,
       "finetuned_matched": 2
     },
     {
-      "token": "::",
-      "ref_count": 11,
-      "base_matched": 11,
-      "finetuned_matched": 11
-    },
-    {
-      "token": "()",
-      "ref_count": 31,
-      "base_matched": 25,
-      "finetuned_matched": 30
-    },
-    {
-      "token": "+=",
-      "ref_count": 4,
-      "base_matched": 1,
-      "finetuned_matched": 4
-    },
-    {
       "token": "&mut",
-      "ref_count": 5,
-      "base_matched": 5,
-      "finetuned_matched": 5
+      "ref_count": 3,
+      "base_matched": 3,
+      "finetuned_matched": 3
     },
     {
       "token": "`",
-      "ref_count": 4,
-      "base_matched": 0,
+      "ref_count": 6,
+      "base_matched": 1,
       "finetuned_matched": 0
     }
   ],

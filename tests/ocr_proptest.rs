@@ -69,6 +69,13 @@ proptest! {
     }
 
     #[test]
+    fn apr_parser_never_panics_on_fuzz_bytes(
+        bytes in prop::collection::vec(any::<u8>(), 0..256),
+    ) {
+        let _ = RecBase::from_apr_bytes(&bytes);
+    }
+
+    #[test]
     fn vocab_parser_never_panics_on_fuzz_strings(s in ".*") {
         let _ = Vocab::from_json_str(&s);
     }
@@ -96,9 +103,19 @@ proptest! {
     fn segment_lines_never_panics_on_arbitrary_grids(
         width in 1usize..64,
         height in 1usize..64,
-        fill in any::<u8>(),
+        bg in any::<u8>(),
+        fg in any::<u8>(),
+        band_y in 0usize..32,
     ) {
-        let gray = vec![fill; width * height];
+        let mut gray = vec![bg; width * height];
+        if height >= 8 && width >= 8 {
+            let y0 = band_y % (height - 4);
+            for y in y0..(y0 + 4).min(height) {
+                for x in 2..(width - 2).max(2) {
+                    gray[y * width + x] = fg;
+                }
+            }
+        }
         let lines = segment_lines(&gray, width, height);
         for line in lines {
             prop_assert_eq!(line.height, LINE_HEIGHT);

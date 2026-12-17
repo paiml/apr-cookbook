@@ -255,7 +255,28 @@ impl BlockAdamState {
     }
 }
 
-/// Fine-tune `model` in place on `cached` samples using frozen-stem + top-block/head CTC AdamW.
+fn cosine_lr(cfg: &FinetuneConfig, step_idx: usize, total_steps: usize) -> f32 {
+    let progress = if total_steps <= 1 {
+        0.0
+    } else {
+        ((step_idx - 1) as f32 / (total_steps - 1) as f32).clamp(0.0, 1.0)
+    };
+    let cos_decay = 0.5 * (1.0 + (std::f32::consts::PI * progress).cos());
+    cfg.min_lr + (cfg.learning_rate - cfg.min_lr) * cos_decay
+}
+
+fn clip_or_skip_grads(grads: &mut TailGrads, max_grad_norm: f32) -> bool {
+    let gnorm = grads.l2_norm();
+    if !gnorm.is_finite() {
+        return false;
+    }
+    if gnorm > max_grad_norm {
+        grads.scale(max_grad_norm / gnorm);
+    }
+    true
+}
+
+/// Fine-tune `model` in place on `cached` samples using frozen-stem + top-block/head anchor-regularized CTC Adam.
 pub fn finetune_tail(
     model: &mut RecBase,
     cached: &[CachedSample],
@@ -335,17 +356,13 @@ pub fn finetune_tail(
             epoch_loss_sum += batch_loss_sum;
             epoch_count += chunk.len();
 
-            // Gradient clipping.
-            let gnorm = batch_grads.l2_norm();
-            if gnorm > cfg.max_grad_norm && gnorm.is_finite() {
-                batch_grads.scale(cfg.max_grad_norm / gnorm);
+            if !clip_or_skip_grads(&mut batch_grads, cfg.max_grad_norm) {
+                continue;
             }
 
-            // Cosine learning rate schedule.
+            // Cosine learning rate schedule (step 1 starts at peak learning_rate).
             step_idx += 1;
-            let progress = (step_idx as f32 / total_planned_steps as f32).clamp(0.0, 1.0);
-            let cos_decay = 0.5 * (1.0 + (std::f32::consts::PI * progress).cos());
-            let lr = cfg.min_lr + (cfg.learning_rate - cfg.min_lr) * cos_decay;
+            let lr = cosine_lr(cfg, step_idx, total_planned_steps);
             let bc1 = 1.0 - 0.9_f32.powi(step_idx as i32);
             let bc2 = 1.0 - 0.999_f32.powi(step_idx as i32);
 
