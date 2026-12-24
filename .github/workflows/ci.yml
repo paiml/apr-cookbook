@@ -46,7 +46,7 @@ jobs:
   # clippy adds `-A unused-variables` and fails closed (no narrower retry); that is
   # inherited from the fleet workflow, not a local choice.
   ci:
-    uses: paiml/.github/.github/workflows/sovereign-ci.yml@581d492c7f92481c02963129eea8946df5c0f392 # main @ 2026-11-27
+    uses: paiml/.github/.github/workflows/sovereign-ci.yml@5d2716be477d8fe82e7d22fce44618f312995dbf # main @ 2026-12-24
     with:
       repo: apr-cookbook
       clippy_args: '--lib --tests --all-features'
