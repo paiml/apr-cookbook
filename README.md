@@ -4,7 +4,7 @@ kind: library
 entrypoints: [Cargo.toml, src/lib.rs]
 contract_count: 192
 ---
-<!-- CONTRACT_COUNT_START -->192<!-- CONTRACT_COUNT_END -->
+<!-- CONTRACT_COUNT_START -->193<!-- CONTRACT_COUNT_END -->
 
 <p align="center">
   <img src=".github/apr-cookbook-hero.svg" width="800" alt="apr-cookbook">
