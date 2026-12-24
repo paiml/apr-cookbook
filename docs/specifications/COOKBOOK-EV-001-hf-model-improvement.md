@@ -1,7 +1,7 @@
 # COOKBOOK-EV-001 — every cheap way to improve a local model, proven on the real `apr`
 
-- Status: PROPOSED v0.2, for quorum · 2026-12-24 · owner: Noah Gift
-- Ruled 2026-12-24 `[O]`: a dedicated agy cop owns this spec and both of its lanes. This spec calls it "the cop" (§6, Appendix E). v0.2 adds that ruling; nothing else changed from v0.1.
+- Status: PROPOSED v0.3 · 2026-12-24 · owner: Noah Gift
+- Ruled 2026-12-24 `[O]`: a dedicated agy cop owns this spec and both of its lanes. This spec calls it "the cop" (§6, Appendix E). v0.3 repairs ordering gaps and source facts, adds AF-09, Qwen4-35B-A3B as a second bench model, the I-12 fixture, T2-13 (held), and the T0-14 opening rule after AF-03.
 - Parents: #445 (recipes that run the real apr), #443 (coverage is derived), #442 (receipts are required). Feeds: `HF-DAILY-001`. Related: aprender `BEAT-2X-001`.
 - Drop at `docs/specifications/COOKBOOK-EV-001-hf-model-improvement.md`. Run: `Implement docs/specifications/COOKBOOK-EV-001-hf-model-improvement.md autonomously.`
 - Read at: apr-cookbook `f3b97cc` (2026-12-23) and aprender `4be74547` (0.83.0, 2026-12-24).
@@ -23,7 +23,7 @@
 
 **What I found by reading, before any recipe ran.**
 
-- Of 51 techniques, `apr` can do 24 today. 16 are part-built or not wired up. 11 are not in the stack.
+- Of 52 techniques, `apr` can do 23 today. 18 are part-built or not wired up. 11 are not in the stack.
 - `apr prune --method wanda` runs plain magnitude pruning. So do `sparsegpt`, `structured` and `width`.
 - `apr merge` loads every model into memory as 32-bit floats. Two 4B models, a base and the result hold 67 GB `[C]`.
 - 88 of 198 command lines in the cookbook's example headers name a verb or flag `apr` does not have.
@@ -62,21 +62,21 @@
 | G4 | Receipts exist for 0.69.1 only, 8 each on two GPU hosts. aprender is at 0.83.0. The cookbook builds against 0.82.0 from crates.io; `CLAUDE.md` still says 0.31.2 by path | `receipts/`; `Cargo.toml:80`; `CLAUDE.md` |
 | G5 | The fine-tune tier has 155 examples. The 27 files of `src/finetune/` call no aprender crate `[C]`. They test the cookbook's own arithmetic | `src/finetune/` |
 | G6 | One example's header promises a perplexity bound. Its body asserts a memory ratio computed from constants | `examples/finetune/t2_qlora_4bit_rank16_mistral.rs` |
-| G7 | 243 header lines give a "CLI equivalent". 45 use verbs with subcommands and were not checked. Of the other 198: 110 pass, 84 name a flag the verb lacks, 4 name a verb `apr` lacks. 88 wrong, 44.4% `[C]` | checked against the clap definitions in `aprender:crates/apr-cli/src/` |
+| G7 | 243 header lines give a "CLI equivalent". 45 use verbs with subcommands and were not checked. Of the other 198: 110 pass, 84 name a flag the verb lacks, 4 name a verb `apr` lacks. 88 wrong, 44.4% `[C]` (the 45 / 110 / 84 / 4 split is `[U, EV-01]`; EV-01 re-derives it) | checked against the clap definitions in `aprender:crates/apr-cli/src/` |
 | G8 | Example: the header says `apr quantize --method gptq --bits 4 --group-size 128`. `apr quantize` has `--scheme`, `--format`, `--batch`, `--plan`, `--force` | `examples/optimize/quantize_gptq.rs`; `aprender:crates/apr-cli/src/commands_enum.rs` |
 | G9 | `make gate` checks the README's shape. It does not judge recipes | `Makefile:34` |
 | G10 | The recipe kind has one command and three checks: exit code, text contained, JSON fields. It cannot state a before and an after | `contracts/cookbook-recipe-v1.yaml`; `recipes/README.md` |
-| G11 | Four Python scripts remain, the recipe runner among them. #482 tracks their removal | `scripts/run_recipes.py` |
+| G11 | Four Python scripts remain, the recipe runner among them; their removal and Rust runner replacement need a dedicated ticket under #445 | `scripts/run_recipes.py` |
 
 ### 1.2 `apr` today (read, not run)
 
 | # | Fact | Where |
 |---|---|---|
 | G12 | **Four prune methods are one method.** `structured`, `width`, `wanda` and `sparsegpt` call `prune_magnitude`. `--calibration` is refused. Wanda and SparseGPT code exists and is not called | `aprender:crates/apr-cli/src/commands/prune.rs:326-332`, `:147`; `aprender:crates/aprender-core/src/pruning/` |
-| G13 | `apr merge` parses 12 strategies. Its help names 5. The scales, the outlier cut and the layer ranges are fixed in code, so `passthrough` cannot stack layers | `aprender:crates/aprender-core/src/format/converter/merge.rs`; `aprender:crates/apr-cli/src/commands/merge.rs:295-304` |
-| G14 | `apr merge` loads every model whole, as f32. It reads `.apr` and `.safetensors` | `apr_merge` in `aprender:crates/aprender-core/src/format/converter/ties_merge.rs` |
-| G15 | `apr quantize` has four schemes: int8, int4, fp16, q4k. Lint verbs exist for importance matrix, AWQ, GPTQ, FP8 and NF4. No quantizer stands behind them | `aprender:crates/apr-cli/src/commands_enum.rs`; `aprender:contracts/apr-cli-commands-v1.yaml` |
-| G16 | `apr finetune --method` takes auto, full, lora, qlora. DoRA and PiSSA have their own files in the trainer crate. rsLoRA, LoRA+ and IA3 are named there. None can be reached from the flag | `aprender:crates/apr-cli/src/model_ops_commands.rs`; `aprender:crates/aprender-train/src/lora/` |
+| G13 | `apr merge` parses 12 strategies. Its help names 5. The scales, the outlier cut and the layer ranges are fixed in code, and `passthrough` is refused outright | `aprender:crates/aprender-core/src/format/converter/merge.rs`; `aprender:crates/apr-cli/src/commands/merge.rs:295-304` |
+| G14 | `apr merge` loads every model whole, as f32. It reads `.apr`, `.safetensors` and `.gguf` | `apr_merge` in `aprender:crates/aprender-core/src/format/converter/ties_merge.rs` |
+| G15 | `apr quantize` has four schemes: int8, int4, fp16, q4k. Lint verbs exist for importance matrix, AWQ, GPTQ, FP8 and NF4. NF4 and FP8 quantizer code exists in the stack, only not behind `apr quantize`; no quantizer stands behind importance matrix, AWQ or GPTQ | `aprender:crates/apr-cli/src/commands_enum.rs`; `aprender:contracts/apr-cli-commands-v1.yaml` |
+| G16 | `apr finetune --method` takes auto, full, lora, qlora. DoRA and PiSSA have their own files in the trainer crate. rsLoRA and LoRA+ are named there; IA3 is a name only and LoftQ has no code. None can be reached from the flag | `aprender:crates/apr-cli/src/model_ops_commands.rs`; `aprender:crates/aprender-train/src/lora/` |
 | G17 | `apr finetune --qlora` trains one made-up layer (BEAT-2X G3). A build without the `training` feature writes an adapter it never trained. Whether the release has that feature is `[U]` | `aprender:crates/apr-cli/src/commands/finetune_qwen4.rs`; `execute_training_stub` in `aprender:crates/apr-cli/src/commands/finetune.rs` |
 | G18 | `apr distill` defaults to `--backend fixture`: a teacher and student held in memory, no model file | `aprender:crates/apr-cli/src/model_ops_commands.rs:236-238` |
 | G19 | `apr tune` plans. It refuses `--train-data` and `--freeze-base`. Its search covers `--task classify` | `aprender:crates/apr-cli/src/commands/tune.rs:80-85` |
@@ -84,7 +84,7 @@
 | G21 | A training recipe file exists: base, data, method, held-out set and seed in one file. The held-out set is required. Status partial | `aprender:contracts/apr-recipe-v1.yaml`; `apr finetune --recipe` |
 | G22 | Preference tuning and group-rollout RL code exists with no verb | `aprender:crates/aprender-core/src/online/dpo.rs`, and `grpo.rs` beside it |
 
-### 1.3 The list: 51 techniques in scope, 5 held
+### 1.3 The list: 52 techniques in scope, 5 held
 
 Class, from source: **R** the verb reaches its own code · **C** a chain of working verbs, no new code · **P** partly there · **N** the name is accepted and other code runs · **L** code exists, no verb reaches it · **0** not found · **?** not read. "Ex." is an in-process example by name: Y, lint (a lint example only), or –.
 
@@ -92,10 +92,10 @@ Class, from source: **R** the verb reaches its own code · **C** a chain of work
 
 | # | Technique | Shows (gain ← guard) | `apr` today | Class | Ex. |
 |---|---|---|---|---|---|
-| T0-01 | Chat template, stop tokens, tokenizer | task score ← none | `apr run --chat`, `apr chat` | R | Y |
+| T0-01 | Chat template, stop tokens, tokenizer | task score ← clean stop rate, tokens per answer | `apr run --chat`, `apr chat` | R | Y |
 | T0-02 | Thinking on or off | task score ← tokens per answer | `--thinking`; 2 recipes | R | – |
-| T0-03 | Sampling: temperature, top-k, top-p, repeat penalty, seed | task score ← none | `apr run` flags | R | Y |
-| T0-04 | Sampling: min-p, typical-p, DRY | fewer loops ← task score | lint verbs only | 0 | lint |
+| T0-03 | Sampling: temperature, top-k, top-p, repeat penalty, seed | task score ← non-repetition rate, tokens per answer | `apr run` flags | R | Y |
+| T0-04 | Sampling: min-p, typical-p, DRY | fewer loops ← task score | min-p and DRY exist in `aprender-serve` with no verb; typical-p missing | L | lint |
 | T0-05 | Grammar and JSON schema | share of outputs that parse ← task score, speed | `--grammar`, `--json-schema` | R | lint |
 | T0-06 | System prompt and few-shot examples | task score ← prompt tokens | `apr chat --system` | R | – |
 | T0-07 | Context length | memory ← score on long input | `--context-length` | R | Y |
@@ -105,7 +105,9 @@ Class, from source: **R** the verb reaches its own code · **C** a chain of work
 | T0-11 | Drafter: draft model, extra head, n-gram | tokens per second ← same text | Qwen4 only; flags on `apr cbtop` (G20) | P | Y |
 | T0-12 | KV-cache quantization | memory per slot ← task score | code in `aprender-serve/src/paged_kv`; no flag | L | Y |
 | T0-13 | Tool use and agent loop | tasks solved ← turns | `apr code`; 1 recipe | R | Y |
-| T0-14 | Control vectors for tone and style | behaviour shift ← task score | not found | 0 | – |
+| T0-14 | Control vectors for tone and style | habit moves (e.g., answer length) ← task score, harmful-prompt refusal rate | not found | 0 | – |
+
+**Second bench model for T0-01, T0-02, T0-03 and T0-05.** Qwen4-35B-A3B at 4 bits, on the 128 GB host only. For this model the four are class N today: the option is accepted and dropped. The repair is under aprender #8079, not in lane A. Receipts come with the release that holds it.
 
 **T1 — weights change, no gradients.**
 
@@ -122,9 +124,9 @@ Class, from source: **R** the verb reaches its own code · **C** a chain of work
 | T1-09 | Merge: TIES | same, three or more models | `--strategy ties --base-model --density` | R | Y |
 | T1-10 | Merge: DARE | same | `--strategy dare --drop-rate --seed` | R | Y |
 | T1-11 | Merge: task arithmetic, NuSLERP, MultiSLERP, DELLA, Breadcrumbs, SCE | same | parse and run; parameters fixed; not in help (G13) | P | – |
-| T1-12 | Merge: passthrough (layer stack) | new depth ← it still answers | parses; layer ranges always empty (G13) | P | – |
+| T1-12 | Merge: passthrough (layer stack) | new depth ← it still answers | parses; passthrough refused outright (G13) | L | – |
 | T1-13 | Merge: evolutionary search | best merge weights ← held-out score | code in `aprender-core`; no verb | L | – |
-| T1-14 | Merge: greedy soup | score ← none | chain of `apr merge` and `apr eval` | C | – |
+| T1-14 | Merge: greedy soup | score on target task ← base-task score | chain of `apr merge` and `apr eval` | C | – |
 | T1-15 | Merge: model stock, DARE-TIES, Karcher mean | same as T1-09 | not found | 0 | – |
 | T1-16 | Dense models into a mixture of experts | capacity at equal active work | not found | 0 | – |
 | T1-17 | Adapter: bake into the base | tokens per second ← same output | `apr finetune --merge --adapter` | R | Y |
@@ -144,24 +146,26 @@ Class, from source: **R** the verb reaches its own code · **C** a chain of work
 | T2-01 | LoRA | score on your data ← general score | `apr finetune --method lora`, `--recipe` | R | Y |
 | T2-02 | QLoRA | same, in less memory | `--method qlora`, `--quantize-nf4`; `--qlora` is G17 | P | Y |
 | T2-03 | Full and top-block tuning | training tokens per second | `--method full`; BEAT-2X cell T2 | P | Y |
-| T2-04 | DoRA, rsLoRA, LoRA+, PiSSA, LoftQ, IA3 | score at equal rank | code in `aprender-train`; no way in (G16) | L | Y |
+| T2-04 | DoRA, rsLoRA, LoRA+, PiSSA, LoftQ, IA3 | score at equal rank | DoRA, PiSSA, rsLoRA, LoRA+ in `aprender-train`; IA3 name only; LoftQ not found; no way in (G16) | L | Y |
 | T2-05 | NEFTune | score | one line in the wgpu trainer | ? | Y |
 | T2-06 | Prompt and prefix tuning | score with no weight change | not found | 0 | – |
 | T2-07 | Classification head | accuracy, F1 | `apr finetune --task classify` | R | Y |
 | T2-08 | Distill: standard, progressive, ensemble, from text | small model's score ← share of the teacher's | `apr distill`; default is a fixture (G18) | P | Y |
 | T2-09 | Quantization-aware training | score at low bits | code in `aprender-train/src/quant`; no verb | L | Y |
-| T2-10 | Quantize then heal; prune then heal | score won back | chain; needs T2-02 | C | – |
+| T2-10 | Quantize then heal; prune then heal | score won back | prune-then-heal chains with T2-01; quantize-then-heal needs T2-02 (BEAT-2X) | P | – |
 | T2-11 | Hyper-parameter search | score against default settings | `apr tune` (G19) | P | Y |
 | T2-12 | Full pipeline: tune, bake, quantize, judge | all of it, end to end | chain | C | Y |
+| T2-13 | One cache of the frozen layers, shared by several runs | training minutes ← the same loss to the bit | not found | 0 | – |
 
 **T3 — hours. Listed, held (Appendix A, D-4).** Preference tuning (L, G22) · RL with a verifier (L, G22) · large-teacher distillation (P) · context extension (0) · continued pretraining (R, `apr pretrain`).
 
-**Counts** `[C]`. In scope 51: R 20, C 4, P 8, N 2, L 5, not found 11, not read 1.
+**Counts** `[C]`. In scope 52: R 20, C 3, P 8, N 2, L 7, not found 11, not read 1.
 
-- **Buildable now: 24** (R + C), 47%.
-- **Need a change in `apr`: 27.** 16 are wire-ups or part-done (P, N, L, ?). 11 are new work.
-- 35 of 51 have an in-process example by name. 17 of those 35 are for techniques outside R and C. The cookbook shows them; the binary does not do them in full.
-- 2 of 51 have a recipe on the real binary (T0-02 and T0-13, 3 recipes). Each shows the command works. None measures a gain.
+- **Buildable now: 23** (R + C), 44%.
+- **Need a change in `apr`: 29.** 18 are wire-ups or part-done (P, N, L, ?). 11 are new work.
+- 35 of 52 have an in-process example by name. 17 of those 35 are for techniques outside R and C. The cookbook shows them; the binary does not do them in full.
+- 2 of 52 have a recipe on the real binary (T0-02 and T0-13, 3 recipes). Each shows the command works. None measures a gain.
+- Unchecked classes: T0-10, T0-11, T1-06, T1-14, T2-03, T2-05, T2-10 and T2-12 were not independently verified at source; EV-00 measures all 52 on the release binary.
 
 ### 1.4 What the judge costs `[C]`
 
@@ -169,7 +173,7 @@ Class, from source: **R** the verb reaches its own code · **C** a chain of work
 
 | True gain | No item gets worse | Flips are 2× the gain | Flips are 3× the gain |
 |---|---|---|---|
-| 2 points | 394 | 846 | 1,249 |
+| 2 points | 394 | 843 | 1,244 |
 | 5 points | 157 | 337 | 498 |
 | 10 points | 78 | 168 | 249 |
 | 20 points | 39 | 84 | 124 |
@@ -190,7 +194,7 @@ The peak is higher: the compatibility check clones two models. Measured peak is 
 
 1. Why did the examples not catch G12? They never call `apr prune`. They prune a made-up tensor in their own code.
 2. Why made-up tensors? So CI finishes in seconds with no model on the runner.
-3. Why no model on the runner? No recipe kind could pin one until `cookbook-recipe/v1` (#436).
+3. Why no model on the runner? No recipe kind could pin one until `cookbook-recipe/v1` (#440).
 4. Why did that not fix it? That kind holds one command and no before and after (G10). It can show a verb runs. It cannot show a verb helps.
 5. Why does that matter? A verb that does the wrong thing under the right name passes "it runs". **Root cause: nothing in either repo compares a model before and after a named change on the released binary.**
 
@@ -247,26 +251,26 @@ K̂ is in minutes `[A]`.
 
 | Row | Work | Done when | K̂ |
 |---|---|---|---|
-| **EV-00** | **Run the list.** For each of the 51 techniques, run the release `apr` on a small pinned model. Record the class from what happened: a distinct output, a refusal, or the same bytes as a sibling | §1.3 is regenerated from the run. Every `[U]` and `?` is gone. Each N, L, 0 and P has a finding line | 150 |
+| **EV-00** | **Run the list.** For each of the 52 techniques, run the release `apr` on a small pinned model. Record the class from what happened: a distinct output, a refusal, or the same bytes as a sibling | §1.3 is regenerated from the run. Every `[U]` and `?` is gone. Each N, L, 0 and P has a finding line | 150 |
 | **EV-01** | **True header lines** (I-13). Extend `check_recipe_argv_surface.sh` to the 243 header lines, subcommand verbs included. Fix or remove the wrong ones | wrong lines 88 → 0; a ratchet file holds the count. README shows one total (G2) | 180 |
-| **EV-02** | **The improve kind and its judge.** A recipe kind `cookbook-improve/v1` beside the old one: base, steps, judge commands, claim, effort tier. A shape in `contracts/`. Runner support in Rust (#482). Receipt fields of §4 | the three plants of §9 for I-4, I-5, I-6 go RED; a known-good quantize recipe goes GREEN | 300 |
-| **EV-03** | **The bench.** Pin one model small enough to merge three ways in memory (§1.4), with a safetensors source, and the 4B file already pinned. Pin eval sets with dev and held-out splits sized from §1.4. Record baselines and noise on both GPU hosts | baselines have receipts; every standard error is under half its tolerance; host memory is read from `forjar.yaml` | 150 |
+| **EV-02** | **The improve kind and its judge.** A recipe kind `cookbook-improve/v1` beside the old one: base, steps, judge commands, claim, effort tier. A shape in `contracts/`. Runner support in Rust (tracked in its own ticket under #445). Receipt fields of §4 | the §9 plants for I-1 and I-4 through I-11 (plus I-2 and I-3 in the runner checks) go RED; a known-good quantize recipe goes GREEN | 300 |
+| **EV-03** | **The bench.** Pin one model small enough to merge three ways in memory (§1.4), with a safetensors source, the 4B file already pinned, and Qwen4-35B-A3B at 4 bits (128 GB host only) for T0-01, T0-02, T0-03 and T0-05. Pin eval sets with dev and held-out splits sized from §1.4. Record baselines and noise on both GPU hosts | baselines have receipts; every standard error is under half its tolerance; host memory is read from `forjar.yaml` | 150 |
 
 **W1 — T0.**
 
 | Row | Work | Done when | K̂ |
 |---|---|---|---|
-| **EV-10** | T0-02, T0-03, T0-07: thinking, sampling, context length | 3 receipts with verdicts | 120 |
-| **EV-11** | T0-01, T0-06: template and stop tokens; system prompt and few-shot. Include a planted broken template | 2 receipts; the planted template verdicts HARMS | 90 |
+| **EV-10** | T0-02, T0-03, T0-07: thinking, sampling, context length. Commit blocked recipe and attempt finding for T0-04 (samplers; feeds AF-08) | 3 receipts with verdicts; blocked T0-04 recipe committed | 120 |
+| **EV-11** | T0-01, T0-06: template and stop tokens; system prompt and few-shot. Include a planted broken template (corrupted stop tokens so the clean-stop-rate guard fails) | 2 receipts; the planted template verdicts HARMS | 90 |
 | **EV-12** | T0-05: grammar and JSON schema. Gain is the share of outputs that parse | 1 receipt | 90 |
 | **EV-13** | T0-08, T0-09: retrieval on a pinned document set; embedding dimension cut | 2 receipts | 150 |
-| **EV-14** | T0-10, T0-13: vote over n samples; agent loop | 2 receipts | 120 |
+| **EV-14** | T0-10, T0-13: vote over n samples; agent loop. Commit blocked recipes and attempt findings for T0-11 (drafter) and T0-12 (KV-cache quant; feeds AF-04) | 2 receipts; blocked T0-11 and T0-12 recipes committed | 120 |
 
 **W2 — T1, quantize and convert.**
 
 | Row | Work | Done when | K̂ |
 |---|---|---|---|
-| **EV-20** | T1-01: four schemes on one base. Add `apr diff --quant-roundtrip` to the judge | 4 receipts, ranked by EV | 150 |
+| **EV-20** | T1-01: four schemes on one base. Add `apr diff --quant-roundtrip` to the judge. Commit blocked recipes and attempt findings for T1-02 (mixed precision) and T1-03 (importance matrix; feeds AF-01) | 4 receipts, ranked by EV; blocked T1-02 and T1-03 recipes committed | 150 |
 | **EV-21** | T1-06: convert, import, export, compress. The guard is the same output | 1 receipt per path | 90 |
 
 **W3 — T1, merge and adapters.**
@@ -275,24 +279,24 @@ K̂ is in minutes `[A]`.
 |---|---|---|---|
 | **EV-30** | T1-07, T1-08: average, weighted, SLERP. Record peak memory | 3 receipts; measured peak beside §1.4 | 150 |
 | **EV-31** | T1-09, T1-10: TIES and DARE with a base | 2 receipts | 150 |
-| **EV-32** | T1-11, T1-12: the six unlisted strategies as they stand, and passthrough | each has a receipt or a finding | 120 |
-| **EV-33** | T1-17, T1-14: bake an adapter into the base; greedy soup as a chain | 2 receipts | 120 |
+| **EV-32** | T1-11, T1-12: the six unlisted strategies as they stand, and passthrough. Commit blocked recipes and attempt findings for T1-13 and T1-15 (feeds AF-02) | each has a receipt, or a blocked recipe and a finding from an attempt in this row | 120 |
+| **EV-33** | T1-17, T1-14: bake an adapter into the base; greedy soup as a chain. Commit blocked recipes and attempt findings for T1-18 (combine adapters) and T1-19 (extract adapter; feeds AF-03) | 2 receipts; blocked T1-18 and T1-19 recipes committed | 120 |
 
 **W4 — T1, prune.**
 
 | Row | Work | Done when | K̂ |
 |---|---|---|---|
-| **EV-40** | T1-20, T1-21: magnitude and depth. Run all six method names on one model and compare the bytes | 2 receipts; the byte comparison is the evidence for AF-05 | 120 |
+| **EV-40** | T1-20, T1-21: magnitude and depth. Run all six method names on one model and compare the bytes. Commit blocked recipes and attempt findings for T1-22, T1-23 and T1-24 (feeds AF-05) | 2 receipts; the byte comparison and blocked T1-22..T1-24 recipes feed AF-05 | 120 |
 
 **W5 — T2.**
 
 | Row | Work | Done when | K̂ |
 |---|---|---|---|
-| **EV-50** | T2-01: LoRA from a recipe file (G21), rank 8 and rank 32 | 2 receipts; training rows and GPU minutes recorded | 180 |
-| **EV-51** | T2-02: QLoRA with a 4-bit base | a receipt or a finding | 180 |
-| **EV-52** | T2-07, T2-11: classification head; search against default settings | 2 receipts or findings | 150 |
-| **EV-53** | T2-08: distill with a real backend | a receipt or a finding | 240 |
-| **EV-54** | T2-10, T2-12: heal after quantize; the full pipeline | 2 receipts or findings | 240 |
+| **EV-50** | T2-01: LoRA from a recipe file (G21), rank 8 and rank 32. Commit blocked recipes and attempt findings for T2-04 (LoRA variants) and T2-05 (NEFTune; feeds AF-06) | 2 receipts; training rows and GPU minutes recorded; blocked T2-04 and T2-05 recipes committed | 180 |
+| **EV-51** | T2-02: QLoRA with a 4-bit base — HELD (owned by BEAT-2X-001; do not start until BEAT-2X lands real-model QLoRA) | held (excluded from selector); when opened, a receipt or a blocked recipe and a finding from an attempt in this row | 0 |
+| **EV-52** | T2-07: classification head (T2-11 stays held) | 1 receipt, or a blocked recipe and a finding from an attempt in this row | 90 |
+| **EV-53** | T2-08: distill with a real backend | a receipt, or a blocked recipe and a finding from an attempt in this row | 240 |
+| **EV-54** | T2-10 (prune-then-heal half; quantize-then-heal committed as blocked on T2-02 / BEAT-2X) and T2-12 (full pipeline) | 2 receipts, or a blocked recipe and a finding from an attempt in this row | 240 |
 
 **W6 — Gates and hand-off.**
 
@@ -301,10 +305,11 @@ K̂ is in minutes `[A]`.
 | **EV-60** | **Wire the gates.** The technique ratchet (I-19), receipts required (#442), the README table and an EV table generated from receipts | each gate is seen RED on its plant, then GREEN, in CI | 180 |
 | **EV-61** | **Hand-off.** Every proven recipe emits a candidate record in HF-DAILY-001's form | HF-DAILY's line accepts one record end to end | 90 |
 
-**Lane A. Each row opens on a finding from lane C. The order is by expected gain.**
+**Lane A. Each row opens on a finding from lane C (except AF-09, opened first and before EV-20). The order is by expected gain.**
 
 | Row | Work | Unblocks | Done when | K̂ |
 |---|---|---|---|---|
+| **AF-09** | **The round trip.** `apr export` keeps the chat template, the tokenizer and the number type. A quantized export loads in the neutral loader. `apr prune` and `apr merge` carry the tokenizer into the result | T1-06, and I-10 for every T1 recipe | two small models go import, export, neutral loader: same prompt tokens, same first 20 greedy tokens. The Hugging Face folder holds tokenizer and template | 360 |
 | **AF-01** | **Quantize by sensitivity.** Per-tensor bit widths, then an importance matrix from a calibration pass | T1-02, T1-03 | the blocked recipe beats the uniform 4-bit file's score at equal or smaller size | 480 |
 | **AF-02** | **Merge without the memory.** One tensor at a time. Flags for scales, outlier cut and layer ranges. Help lists all 12. Evolutionary search as a verb. Model stock, DARE-TIES, Karcher on a finding | T1-11, T1-12, T1-13, T1-15 | peak memory under 1.5 times one input `[A]`; passthrough stacks layers; the recipes pass | 420 |
 | **AF-03** | **Adapter tools.** Extract an adapter from a fine-tune; combine several | T1-18, T1-19 | the extracted adapter, baked back, matches the fine-tune within the quality tolerance | 300 |
@@ -312,13 +317,17 @@ K̂ is in minutes `[A]`.
 | **AF-05** | **A name does what it says** (I-12). The gate, then the prune methods: call the code that exists, accept calibration data, or refuse by name | T1-22, T1-23, T1-24 | no two method names give the same bytes on the separating fixture | 360 |
 | **AF-06** | **Fine-tune methods reachable or refused.** DoRA, rsLoRA, LoRA+, PiSSA, LoftQ, IA3, NEFTune. The untrained-adapter path refuses instead of writing a file | T2-04, T2-05 | each value trains or is refused by name; no path writes an untrained adapter | 360 |
 | **AF-07** | **No silent fixture in distill.** A run with no real backend says so in its output and its exit code | T2-08 | the default run cannot be mistaken for a trained model | 120 |
-| **AF-08** | **Samplers.** min-p, typical-p, DRY on `apr run` | T0-04 | the recipe passes | 240 |
+| **AF-08** | **Samplers.** min-p, typical-p, DRY on `apr run` (waits behind AF-09 within the unchanged lane A budget) | T0-04 | the recipe passes | 240 |
 
-**Owned elsewhere.** T2-02 on a real model, T2-03 and T1-05 belong to `BEAT-2X-001`. This spec adds no row for them.
+Why AF-09 opens first: a first run on 0.82.0 exported four models and none worked in `llama.cpp`; I-10 would stop every recipe that changes weights.
 
-**Held: opens on a finding and the operator's word.** T0-14, T1-04, T1-16, T1-25, T2-06, T2-09, T2-11, and all of T3.
+**Owned elsewhere.** T2-02 on a real model, T2-03, T1-05 and the quantize-then-heal half of T2-10 belong to `BEAT-2X-001`. This spec adds no row for them.
 
-**Coverage path** `[C]`: 24 from lane C alone → 41 with AF-01 to AF-08 → 44 with BEAT-2X's three → 51 with the held seven.
+**Opens after AF-03.** T0-14 (control vectors for a harmless habit such as the length of answers). Gain: the habit moves. Guards: task score within its tolerance, and the share of refused harmful prompts on a pinned set does not fall. Removing refusals stays out.
+
+**Held: opens on a finding and the operator's word.** T1-04, T1-16, T1-25, T2-06, T2-09, T2-11, T2-13, and all of T3.
+
+**Coverage path** `[C]`: 23 from lane C alone (with AF-09 required for I-10 on T1) → 40 with AF-01 to AF-09 (41 with T0-14 after AF-03) → 45 with BEAT-2X's three plus T2-10 → 52 with the held seven.
 
 ---
 
@@ -348,11 +357,11 @@ K̂ is in minutes `[A]`.
 
 | Measure | Today | Target |
 |---|---|---|
-| Techniques covered, of 51 | 0 | 24 at W5 · 41 after lane A |
-| Techniques with a recipe on the real binary | 2 | 51, or a finding |
+| Techniques covered, of 52 | 0 | 23 at W5 · 40 after lane A (41 with T0-14) |
+| Techniques with a recipe on the real binary | 2 | 52, or a finding |
 | Wrong header lines, of 198 checked | 88 | 0 |
 | Totals in the README | 3 | 1, generated |
-| Recipes with a receipt from the current release | 0 of 8 | all, within 24 h of a release (#449) |
+| Recipes with a receipt from the current release | 0 of 8 | all, within 24 h of a release (target here; release refresh mechanism in #449) |
 | Finding to candidate receipt, wire-ups | not measured | median 48 h or less |
 | NOT-RUN share of measured recipes, per week | not measured | under 10% |
 
@@ -360,9 +369,9 @@ K̂ is in minutes `[A]`.
 
 ## §6 Budget and routing
 
-- Lane C K̂ **3,510** = W0 780 + W1 570 + W2 240 + W3 540 + W4 120 + W5 990 + W6 270. K **3,861**. Andon at **3,089**.
-- Lane A K̂ **2,580**. K **2,838**. Andon at **2,270**.
-- Both K̂ **6,090**. K **6,699** (1.1 × K̂). Andon at **5,359** (0.8 × K). All `[A]`.
+- Lane C K̂ **3,270** = W0 780 + W1 570 + W2 240 + W3 540 + W4 120 + W5 750 + W6 270 (EV-51 held, EV-52 T2-07 only). K **3,597**. Andon at **2,878**.
+- Lane A K̂ cap stays **2,580** (AF-09 opens first and AF-08 waits behind it within the cap). K **2,838**. Andon at **2,270**.
+- Both K̂ **5,850**. K **6,435** (1.1 × K̂). Andon at **5,148** (0.8 × K). All `[A]`.
 - Per row: K = ⌈1.1 · K̂⌉, andon at 0.8 · K. At andon: WIP commit, draft PR, `PARTIAL(andon)`, list what is left.
 - Both lanes run under the one cop `[O]`, on the standing agy loop as aprender's BEAT-2X-001 §6 states it: a sandboxed worker in its own worktree, the cop on the first failed test run, the Advisor in plan mode on the second, halt on the third.
 - At most 4 workers at once: up to 3 on lane C, up to 2 on lane A. Lane A workers use their own aprender worktrees. Review and merge in each repo stay with that repo's standing lanes.
@@ -382,7 +391,7 @@ K̂ is in minutes `[A]`.
 | `leak` | I-17 fails. The recipe and its receipts are void |
 | `licence` | a base model or data set is off the allowlist |
 | `tier-broken` | a recipe needs more than its tier allows. Move it to its true tier, or hold it |
-| `all-blocked` | every open lane C row is blocked. Report the queue; lane A's limit may rise by one |
+| `all-blocked` | every open lane C row is blocked. Report the queue; lane A stays capped at 2 workers |
 | `needs-operator` | any decision of Appendix A where the default is not wanted |
 | always | a waiver, Python, a verb re-implemented in the cookbook, a changed claim after a run, a publish, a force-push, a hand install on a host |
 
@@ -394,7 +403,7 @@ Every stop names the other work that continues.
 
 ```
 COOKBOOK-EV-001 | row=<EV-nn|AF-nn> | verdict=<MERGED|STOP(reason)|NOOP> | main=<sha> | PR=<url>
-cover:    covered=<n>/51 proven=<n> no_gain=<n> harms=<n> not_run=<n> blocked=<n>
+cover:    covered=<n>/52 proven=<n> no_gain=<n> harms=<n> not_run=<n> blocked=<n>
 recipe:   id=<id> technique=<T?-nn> tier=<T0|T1|T2> apr=<version> host=<h> device=<d>
 judge:    gain=<metric> ratio=<mean> low=<v> floor=<v> | guards=<metric:low/floor,...> | items=<n> wins=<n> losses=<n>
 effort:   wall_min=<v> peak_gb=<v> gpu_min=<v> rows=<n> ev=<gain per minute>
@@ -408,6 +417,7 @@ next:     <row id>
 
 | Invariant | Plant that must go RED | Control that must stay GREEN |
 |---|---|---|
+| I-1 | a cookbook recipe or workflow step that runs a publish command (`cargo publish` or model upload) | a recipe that writes a local candidate record only |
 | I-2 | a recipe run on a dirty build | the same recipe on the release |
 | I-3 | a base whose bytes do not match its sha256 | the pinned file |
 | I-4 | a change step that copies the base (verdict must be NO-GAIN) | a real quantize step |
@@ -418,7 +428,7 @@ next:     <row id>
 | I-9 | one NaN written into a tensor | the clean file |
 | I-10 | a result with its tokenizer removed | the whole result |
 | I-11 | a T1 recipe that takes a gradient step | a T1 recipe that does not |
-| I-12 | a method value routed to a sibling's code | two values with their own code |
+| I-12 | a method value routed to a sibling's code (checked on the I-12 fixture below) | two values with their own code |
 | I-13 | a header line with a flag `apr` lacks | a true line |
 | I-14 | a cookbook function that prunes in place of `apr prune` | the blocked recipe with its finding id |
 | I-15 | a fix PR with no candidate receipt | one with it |
@@ -427,9 +437,11 @@ next:     <row id>
 | I-18 | a `.py` file | none |
 | I-19 | a technique removed from the list to raise the share | the list unchanged |
 
+**The I-12 fixture.** A 34 KB model with Qwen4's shape and made-up weights, written by one Rust file, the same bytes every time. 13 `apr` commands run on it in 0.14 seconds, so the check runs in every pull request without a download. Its first plant is the release 0.82.0 itself: `--chat` must change the number of prompt tokens, and there it does not. *(This fixture is for the I-12 PR dispatch check only; recipe measurements still require real models under I-3.)*
+
 **What would prove this spec wrong**
 
-- "24 are buildable now": more than 4 of the 24 fail on the release binary. Reading source was a poor guide, and EV-00 should gate everything.
+- "23 are buildable now": more than 4 of the 23 fail on the release binary. Reading source was a poor guide, and EV-00 should gate everything.
 - "Real models through the binary find bugs": the first 10 recipes produce no finding that an in-process test would have missed.
 - "No training first is the best order": after W5 the best gain per minute on any axis belongs to a T2 recipe.
 - "The lanes never wait": lane C reaches `all-blocked` before lane A has landed 3 fixes.
@@ -442,7 +454,7 @@ next:     <row id>
 | # | Question | Default | What the default costs |
 |---|---|---|---|
 | D-1 | Who files the aprender bugs? | **Ruled 2026-12-24: the dedicated cop.** Workers write findings; the cop mints the tickets, as aprender's `CLAUDE.md` lets a cop do | One more cop mints in aprender. It stays under one epic |
-| D-2 | Which small model is the bench? | The smallest Qwen3.5 with a safetensors source; EV-03 pins it | Results on a small model may not carry to 4B |
+| D-2 | Which small model is the bench? | The smallest Qwen3.5 with a safetensors source, plus Qwen4-35B-A3B at 4 bits (128 GB host only) for T0-01, T0-02, T0-03 and T0-05; EV-03 pins them | Results on a small model may not carry to 4B |
 | D-3 | What happens to the 1,829 in-process examples? | They stay as teaching text. Only their header lines change (EV-01). The README says which recipes are proof | Two things called "recipe" in one repo |
 | D-4 | Is T3 in? | No. Held | The highest ceiling is not explored here |
 | D-5 | May a clean build stand in for a release to unblock a recipe? | Yes, as a candidate receipt. Only release receipts count | Two receipt classes to keep apart |
@@ -467,11 +479,11 @@ G7, G8 (header lines) · G2 (three README totals) · G6 (header promises what th
 7. "Loss drops monotonically over 100 steps." Loss under SGD does not. The bar is a held-out gain by the sign test.
 8. Two bugs it names, mis-shaped FP8 scales and a stale shard index: I found no evidence at the commit read. They are things to look for in EV-00, not facts.
 9. Wave 3. Held as T3 (D-4).
-10. The refusal-removal recipe. Left out: it removes a model's safety behaviour, which is not a quality gain. Control vectors for tone and style stay on the list (T0-14, held).
+10. The refusal-removal recipe. Left out: it removes a model's safety behaviour, which is not a quality gain. Control vectors for tone and style stay on the list (T0-14, opens after AF-03 with a refusal-rate guard).
 
 ## Appendix D — sources
 
-- apr-cookbook at `f3b97cc`: `README.md`, `CLAUDE.md`, `Cargo.toml`, `Makefile`, `recipes/`, `receipts/`, `contracts/cookbook-recipe-v1.yaml`, tickets #439, #442, #443, #445, #449, #482.
+- apr-cookbook at `f3b97cc`: `README.md`, `CLAUDE.md`, `Cargo.toml`, `Makefile`, `recipes/`, `receipts/`, `contracts/cookbook-recipe-v1.yaml`, tickets #439, #440, #442, #443, #445, #449.
 - aprender at `4be74547`: `aprender:contracts/apr-cli-commands-v1.yaml`, `aprender:contracts/apr-recipe-v1.yaml`, `aprender:contracts/findings-ledger-v1.yaml`, `aprender:crates/apr-cli/src/`, `aprender:docs/specifications/BEAT-2X-001-llamacpp-and-unsloth.md`.
 - Project doc `marketing/HF-DAILY-001-daily-models-prompt.md` (v2.1): tolerances, licences, neutral loader, hand-off form.
 - `[X]` Unsloth's Dynamic 3.0 and 3.1 pages (unsloth.ai/docs), read 2026-12-24: the scheme exists; its figures are not used here.
@@ -481,5 +493,5 @@ G7, G8 (header lines) · G2 (three README totals) · G6 (header promises what th
 One line, for the cop's goal file. It holds no host path, account or secret.
 
 ```
-/goal ROLE dedicated cop for COOKBOOK-EV-001 in paiml/apr-cookbook, with fix workers in paiml/aprender. MISSION run docs/specifications/COOKBOOK-EV-001-hf-model-improvement.md: take the first row whose "done when" fails; lane C always, lane A when a finding opens a row. TARGET 24 of 51 techniques covered at W5 and 41 after lane A; wrong header lines 88 to 0; finding to candidate receipt in 48 h, median. WORKERS at most 4 at once, up to 3 on lane C and 2 on lane A, each sandboxed in its own worktree. GUARDRAILS no workaround in the cookbook for a bug in apr; no Python; no publish; no claim changed after a run; thresholds and eval sets change only with a non-author PASS; tickets only under one aprender epic. STOP as §7 says; a third failed test run halts the row with a BLOCKER line to the controller. REPORT the §8 block per row, and one line a day: covered, proven, blocked, findings open.
+/goal ROLE dedicated cop for COOKBOOK-EV-001 in paiml/apr-cookbook, with fix workers in paiml/aprender. MISSION run docs/specifications/COOKBOOK-EV-001-hf-model-improvement.md: take the first row whose "done when" fails; lane C always, lane A when a finding opens a row (AF-09 opens first). TARGET 23 of 52 techniques covered at W5 and 40 after lane A (41 with T0-14); wrong header lines 88 to 0; finding to candidate receipt in 48 h, median. WORKERS at most 4 at once, up to 3 on lane C and 2 on lane A, each sandboxed in its own worktree. GUARDRAILS no workaround in the cookbook for a bug in apr; no Python; no publish; no claim changed after a run; thresholds and eval sets change only with a non-author PASS; tickets only under one aprender epic. STOP as §7 says; a third failed test run halts the row with a BLOCKER line to the controller. REPORT the §8 block per row, and one line a day: covered, proven, blocked, findings open.
 ```
