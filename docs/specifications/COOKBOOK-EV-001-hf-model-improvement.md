@@ -62,7 +62,7 @@
 | G4 | Receipts exist for 0.69.1 only, 8 each on two GPU hosts. aprender is at 0.83.0. The cookbook builds against 0.82.0 from crates.io; `CLAUDE.md` still says 0.31.2 by path | `receipts/`; `Cargo.toml:80`; `CLAUDE.md` |
 | G5 | The fine-tune tier has 155 examples. The 27 files of `src/finetune/` call no aprender crate `[C]`. They test the cookbook's own arithmetic | `src/finetune/` |
 | G6 | One example's header promises a perplexity bound. Its body asserts a memory ratio computed from constants | `examples/finetune/t2_qlora_4bit_rank16_mistral.rs` |
-| G7 | 243 header lines give a "CLI equivalent". 45 use verbs with subcommands and were not checked. Of the other 198: 110 pass, 84 name a flag the verb lacks, 4 name a verb `apr` lacks. 88 wrong, 44.4% `[C]` (the 45 / 110 / 84 / 4 split is `[U, EV-01]`; EV-01 re-derives it) | checked against the clap definitions in `aprender:crates/apr-cli/src/` |
+| G7 | 243 header lines give a "CLI equivalent". 45 use verbs with subcommands and were not checked. Of the other 198: 110 pass, 84 name a flag the verb lacks, 4 name a verb `apr` lacks. 88 wrong, 44.4% (the 45 / 110 / 84 / 4 split is re-derived by EV-01) `[U, EV-01]` | checked against the clap definitions in `aprender:crates/apr-cli/src/` |
 | G8 | Example: the header says `apr quantize --method gptq --bits 4 --group-size 128`. `apr quantize` has `--scheme`, `--format`, `--batch`, `--plan`, `--force` | `examples/optimize/quantize_gptq.rs`; `aprender:crates/apr-cli/src/commands_enum.rs` |
 | G9 | `make gate` checks the README's shape. It does not judge recipes | `Makefile:34` |
 | G10 | The recipe kind has one command and three checks: exit code, text contained, JSON fields. It cannot state a before and an after | `contracts/cookbook-recipe-v1.yaml`; `recipes/README.md` |
@@ -254,7 +254,7 @@ K̂ is in minutes `[A]`.
 | **EV-00** | **Run the list.** For each of the 52 techniques, run the release `apr` on a small pinned model. Record the class from what happened: a distinct output, a refusal, or the same bytes as a sibling | §1.3 is regenerated from the run. Every `[U]` and `?` is gone. Each N, L, 0 and P has a finding line | 150 |
 | **EV-01** | **True header lines** (I-13). Extend `check_recipe_argv_surface.sh` to the 243 header lines, subcommand verbs included. Fix or remove the wrong ones | wrong lines 88 → 0; a ratchet file holds the count. README shows one total (G2) | 180 |
 | **EV-02** | **The improve kind and its judge.** A recipe kind `cookbook-improve/v1` beside the old one: base, steps, judge commands, claim, effort tier. A shape in `contracts/`. Runner support in Rust (tracked in its own ticket under #445). Receipt fields of §4 | the §9 plants for I-1 and I-4 through I-11 (plus I-2 and I-3 in the runner checks) go RED; a known-good quantize recipe goes GREEN | 300 |
-| **EV-03** | **The bench.** Pin one model small enough to merge three ways in memory (§1.4), with a safetensors source, the 4B file already pinned, and Qwen4-35B-A3B at 4 bits (128 GB host only) for T0-01, T0-02, T0-03 and T0-05. Pin eval sets with dev and held-out splits sized from §1.4. Record baselines and noise on both GPU hosts | baselines have receipts; every standard error is under half its tolerance; host memory is read from `forjar.yaml` | 150 |
+| **EV-03** | **The bench.** Pin one model small enough to merge three ways in memory (§1.4), with a safetensors source, the 4B file already pinned, and Qwen4-35B-A3B at 4 bits (128 GB host only) for T0-01, T0-02, T0-03 and T0-05. Pin eval sets with dev and held-out splits sized from §1.4. Record baselines and noise on both GPU hosts (Qwen4-35B-A3B on the 128 GB host only) | baselines have receipts; every standard error is under half its tolerance; host memory is read from `forjar.yaml` | 150 |
 
 **W1 — T0.**
 
@@ -296,7 +296,7 @@ K̂ is in minutes `[A]`.
 | **EV-51** | T2-02: QLoRA with a 4-bit base — HELD (owned by BEAT-2X-001; do not start until BEAT-2X lands real-model QLoRA) | held (excluded from selector); when opened, a receipt or a blocked recipe and a finding from an attempt in this row | 0 |
 | **EV-52** | T2-07: classification head (T2-11 stays held) | 1 receipt, or a blocked recipe and a finding from an attempt in this row | 90 |
 | **EV-53** | T2-08: distill with a real backend | a receipt, or a blocked recipe and a finding from an attempt in this row | 240 |
-| **EV-54** | T2-10 (prune-then-heal half; quantize-then-heal committed as blocked on T2-02 / BEAT-2X) and T2-12 (full pipeline) | 2 receipts, or a blocked recipe and a finding from an attempt in this row | 240 |
+| **EV-54** | T2-10 (prune-then-heal half; quantize-then-heal committed as blocked on T2-02 / BEAT-2X) and T2-12 (full pipeline) | each half has a receipt, or a blocked recipe and a finding from an attempt in this row | 240 |
 
 **W6 — Gates and hand-off.**
 
@@ -316,8 +316,8 @@ K̂ is in minutes `[A]`.
 | **AF-04** | **Drafter and KV-cache flags** on `apr run` and `apr serve run`. The Qwen3.5 draft block stays with BEAT-2X | T0-11, T0-12 | same text with the drafter on and off; a speed receipt | 300 |
 | **AF-05** | **A name does what it says** (I-12). The gate, then the prune methods: call the code that exists, accept calibration data, or refuse by name | T1-22, T1-23, T1-24 | no two method names give the same bytes on the separating fixture | 360 |
 | **AF-06** | **Fine-tune methods reachable or refused.** DoRA, rsLoRA, LoRA+, PiSSA, LoftQ, IA3, NEFTune. The untrained-adapter path refuses instead of writing a file | T2-04, T2-05 | each value trains or is refused by name; no path writes an untrained adapter | 360 |
-| **AF-07** | **No silent fixture in distill.** A run with no real backend says so in its output and its exit code | T2-08 | the default run cannot be mistaken for a trained model | 120 |
-| **AF-08** | **Samplers.** min-p, typical-p, DRY on `apr run` (waits behind AF-09 within the unchanged lane A budget) | T0-04 | the recipe passes | 240 |
+| **AF-07** | **No silent fixture in distill.** A run with no real backend says so in its output and its exit code *(outside the 2,580-minute cap; waits for a new budget from the operator)* | T2-08 | the default run cannot be mistaken for a trained model | 120 |
+| **AF-08** | **Samplers.** min-p, typical-p, DRY on `apr run` *(outside the 2,580-minute cap; waits for a new budget from the operator)* | T0-04 | the recipe passes | 240 |
 
 Why AF-09 opens first: a first run on 0.82.0 exported four models and none worked in `llama.cpp`; I-10 would stop every recipe that changes weights.
 
@@ -327,7 +327,7 @@ Why AF-09 opens first: a first run on 0.82.0 exported four models and none worke
 
 **Held: opens on a finding and the operator's word.** T1-04, T1-16, T1-25, T2-06, T2-09, T2-11, T2-13, and all of T3.
 
-**Coverage path** `[C]`: 23 from lane C alone (with AF-09 required for I-10 on T1) → 40 with AF-01 to AF-09 (41 with T0-14 after AF-03) → 45 with BEAT-2X's three plus T2-10 → 52 with the held seven.
+**Coverage path** `[C]`: 23 from lane C alone (with AF-09 required for I-10 on T1) → 38 within lane A's 2,580-minute cap (AF-09 and AF-01 to AF-06; 39 with T0-14 after AF-03) → 40 (41 with T0-14) if the operator opens budget for AF-07 and AF-08 → 45 with BEAT-2X's three plus T2-10 → 52 with the held seven.
 
 ---
 
@@ -357,7 +357,7 @@ Why AF-09 opens first: a first run on 0.82.0 exported four models and none worke
 
 | Measure | Today | Target |
 |---|---|---|
-| Techniques covered, of 52 | 0 | 23 at W5 · 40 after lane A (41 with T0-14) |
+| Techniques covered, of 52 | 0 | 23 at W5 · 38 within lane A cap (39 with T0-14; 40/41 with new budget for AF-07, AF-08) |
 | Techniques with a recipe on the real binary | 2 | 52, or a finding |
 | Wrong header lines, of 198 checked | 88 | 0 |
 | Totals in the README | 3 | 1, generated |
@@ -370,7 +370,7 @@ Why AF-09 opens first: a first run on 0.82.0 exported four models and none worke
 ## §6 Budget and routing
 
 - Lane C K̂ **3,270** = W0 780 + W1 570 + W2 240 + W3 540 + W4 120 + W5 750 + W6 270 (EV-51 held, EV-52 T2-07 only). K **3,597**. Andon at **2,878**.
-- Lane A K̂ cap stays **2,580** (AF-09 opens first and AF-08 waits behind it within the cap). K **2,838**. Andon at **2,270**.
+- Lane A K̂ cap stays **2,580** (AF-09 plus AF-01 to AF-06 equal 2,580; AF-07 and AF-08 total 360 minutes outside the cap and wait for a new budget, which only the operator gives). K **2,838**. Andon at **2,270**.
 - Both K̂ **5,850**. K **6,435** (1.1 × K̂). Andon at **5,148** (0.8 × K). All `[A]`.
 - Per row: K = ⌈1.1 · K̂⌉, andon at 0.8 · K. At andon: WIP commit, draft PR, `PARTIAL(andon)`, list what is left.
 - Both lanes run under the one cop `[O]`, on the standing agy loop as aprender's BEAT-2X-001 §6 states it: a sandboxed worker in its own worktree, the cop on the first failed test run, the Advisor in plan mode on the second, halt on the third.
@@ -493,5 +493,5 @@ G7, G8 (header lines) · G2 (three README totals) · G6 (header promises what th
 One line, for the cop's goal file. It holds no host path, account or secret.
 
 ```
-/goal ROLE dedicated cop for COOKBOOK-EV-001 in paiml/apr-cookbook, with fix workers in paiml/aprender. MISSION run docs/specifications/COOKBOOK-EV-001-hf-model-improvement.md: take the first row whose "done when" fails; lane C always, lane A when a finding opens a row (AF-09 opens first). TARGET 23 of 52 techniques covered at W5 and 40 after lane A (41 with T0-14); wrong header lines 88 to 0; finding to candidate receipt in 48 h, median. WORKERS at most 4 at once, up to 3 on lane C and 2 on lane A, each sandboxed in its own worktree. GUARDRAILS no workaround in the cookbook for a bug in apr; no Python; no publish; no claim changed after a run; thresholds and eval sets change only with a non-author PASS; tickets only under one aprender epic. STOP as §7 says; a third failed test run halts the row with a BLOCKER line to the controller. REPORT the §8 block per row, and one line a day: covered, proven, blocked, findings open.
+/goal ROLE dedicated cop for COOKBOOK-EV-001 in paiml/apr-cookbook, with fix workers in paiml/aprender. MISSION run docs/specifications/COOKBOOK-EV-001-hf-model-improvement.md: take the first row whose "done when" fails; lane C always, lane A when a finding opens a row (AF-09 opens first; AF-07 and AF-08 wait for a new budget from the operator). TARGET 23 of 52 techniques covered at W5 and 38 within lane A's 2,580-minute cap (39 with T0-14); wrong header lines 88 to 0; finding to candidate receipt in 48 h, median. WORKERS at most 4 at once, up to 3 on lane C and 2 on lane A, each sandboxed in its own worktree. GUARDRAILS no workaround in the cookbook for a bug in apr; no Python; no publish; no claim changed after a run; thresholds and eval sets change only with a non-author PASS; tickets only under one aprender epic. STOP as §7 says; a third failed test run halts the row with a BLOCKER line to the controller. REPORT the §8 block per row, and one line a day: covered, proven, blocked, findings open.
 ```
