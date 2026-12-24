@@ -1,7 +1,7 @@
 # COOKBOOK-EV-001 — every cheap way to improve a local model, proven on the real `apr`
 
 - Status: PROPOSED v0.2, for quorum · 2026-12-24 · owner: Noah Gift
-- Ruled 2026-12-24 `[O]`: a dedicated agy cop owns this spec and both of its lanes. This spec calls it `cookbook-cop` (§6, Appendix E). v0.2 adds that ruling; nothing else changed from v0.1.
+- Ruled 2026-12-24 `[O]`: a dedicated agy cop owns this spec and both of its lanes. This spec calls it "the cop" (§6, Appendix E). v0.2 adds that ruling; nothing else changed from v0.1.
 - Parents: #445 (recipes that run the real apr), #443 (coverage is derived), #442 (receipts are required). Feeds: `HF-DAILY-001`. Related: aprender `BEAT-2X-001`.
 - Drop at `docs/specifications/COOKBOOK-EV-001-hf-model-improvement.md`. Run: `Implement docs/specifications/COOKBOOK-EV-001-hf-model-improvement.md autonomously.`
 - Read at: apr-cookbook `f3b97cc` (2026-12-23) and aprender `4be74547` (0.83.0, 2026-12-24).
@@ -46,7 +46,7 @@
 6. **Guide coverage.** The project guide holds nothing on the cookbook's recipe lanes. This spec is grounded in the two repos, the open tickets and `HF-DAILY-001`.
 7. **This spec publishes nothing.** It hands proven recipes to `HF-DAILY-001`, whose gate compares with Unsloth and publishes.
 8. **Tools.** The published `apr`. `pv` for shapes. `pmat query` for code search. Provisioning through `forjar apply` or make targets. No Python.
-9. **One cop** `[O]` (2026-12-24). A dedicated agy cop, `cookbook-cop`, owns this spec. It runs both lanes, mints the tickets, and takes orders from arbiter-cop only. The name is this spec's default; arbiter-cop picks another if it clashes.
+9. **One cop** `[O]` (2026-12-24). A dedicated agy cop owns this spec. It runs both lanes, mints the tickets, and takes orders from the controller only.
 
 ---
 
@@ -59,7 +59,7 @@
 | G1 | 1,829 examples in 37 folders. 0 start the `apr` binary `[C]`. #439 says the same | `Cargo.toml` (`[[example]]` count); scan of `examples/` |
 | G2 | The README gives three totals: 341, 496 and 1,829 | `README.md:116`, `:151`, `:163` |
 | G3 | 8 recipes run the real `apr`: capability, code, inspect, run (3), tensors, validate. None is on a verb that changes a model | `recipes/apr/` |
-| G4 | Receipts exist for 0.69.1 only, 8 each on lambda and gx10. aprender is at 0.83.0. The cookbook builds against 0.82.0 from crates.io; `CLAUDE.md` still says 0.31.2 by path | `receipts/`; `Cargo.toml:80`; `CLAUDE.md` |
+| G4 | Receipts exist for 0.69.1 only, 8 each on two GPU hosts. aprender is at 0.83.0. The cookbook builds against 0.82.0 from crates.io; `CLAUDE.md` still says 0.31.2 by path | `receipts/`; `Cargo.toml:80`; `CLAUDE.md` |
 | G5 | The fine-tune tier has 155 examples. The 27 files of `src/finetune/` call no aprender crate `[C]`. They test the cookbook's own arithmetic | `src/finetune/` |
 | G6 | One example's header promises a perplexity bound. Its body asserts a memory ratio computed from constants | `examples/finetune/t2_qlora_4bit_rank16_mistral.rs` |
 | G7 | 243 header lines give a "CLI equivalent". 45 use verbs with subcommands and were not checked. Of the other 198: 110 pass, 84 name a flag the verb lacks, 4 name a verb `apr` lacks. 88 wrong, 44.4% `[C]` | checked against the clap definitions in `aprender:crates/apr-cli/src/` |
@@ -207,7 +207,7 @@ The peak is higher: the compatibility check clones two models. Measured peak is 
 
 Both lanes share one cop and its cap of 4 workers.
 
-Findings follow aprender's rule: one line in aprender's `docs/findings/<session>.jsonl` (`aprender:contracts/findings-ledger-v1.yaml`). `cookbook-cop` mints the ticket, under one aprender epic that carries lane A's budget (D-1).
+Findings follow aprender's rule: one line in aprender's `docs/findings/<session>.jsonl` (`aprender:contracts/findings-ledger-v1.yaml`). The cop mints the ticket, under one aprender epic that carries lane A's budget (D-1).
 
 ---
 
@@ -250,7 +250,7 @@ K̂ is in minutes `[A]`.
 | **EV-00** | **Run the list.** For each of the 51 techniques, run the release `apr` on a small pinned model. Record the class from what happened: a distinct output, a refusal, or the same bytes as a sibling | §1.3 is regenerated from the run. Every `[U]` and `?` is gone. Each N, L, 0 and P has a finding line | 150 |
 | **EV-01** | **True header lines** (I-13). Extend `check_recipe_argv_surface.sh` to the 243 header lines, subcommand verbs included. Fix or remove the wrong ones | wrong lines 88 → 0; a ratchet file holds the count. README shows one total (G2) | 180 |
 | **EV-02** | **The improve kind and its judge.** A recipe kind `cookbook-improve/v1` beside the old one: base, steps, judge commands, claim, effort tier. A shape in `contracts/`. Runner support in Rust (#482). Receipt fields of §4 | the three plants of §9 for I-4, I-5, I-6 go RED; a known-good quantize recipe goes GREEN | 300 |
-| **EV-03** | **The bench.** Pin one model small enough to merge three ways in memory (§1.4), with a safetensors source, and the 4B file already pinned. Pin eval sets with dev and held-out splits sized from §1.4. Record baselines and noise on lambda and gx10 | baselines have receipts; every standard error is under half its tolerance; host memory is read from `forjar.yaml` | 150 |
+| **EV-03** | **The bench.** Pin one model small enough to merge three ways in memory (§1.4), with a safetensors source, and the 4B file already pinned. Pin eval sets with dev and held-out splits sized from §1.4. Record baselines and noise on both GPU hosts | baselines have receipts; every standard error is under half its tolerance; host memory is read from `forjar.yaml` | 150 |
 
 **W1 — T0.**
 
@@ -325,7 +325,7 @@ K̂ is in minutes `[A]`.
 ## §4 How to measure
 
 - **Binary.** The published `apr` for the host, version line and sha256 checked before any step (as `recipes/README.md` already does).
-- **Hosts.** lambda and gx10. GPU steps run under `gpu-q`. No timing is compared across hosts.
+- **Hosts.** The two GPU hosts of G4. GPU steps run under `gpu-q`. No timing is compared across hosts.
 - **Order.** Base and result alternate: A B A B A B. One warm-up run a side is thrown away. A throttled run is void.
 - **Quality.** `apr eval` on the pinned set. Paired by item. Gain needs the sign test of §1.4 on the held-out split. Parameters are chosen on the dev split only.
 - **Speed.** `apr bench`, five runs a side, low = mean ratio minus two standard errors.
@@ -333,7 +333,7 @@ K̂ is in minutes `[A]`.
 - **Receipt.** Version line and binary sha256 · host and device that ran · model sha256 in and out · each command and exit code · per metric: both sides' runs, mean ratio, standard error, low · items, wins and losses · wall minutes, peak memory, GPU minutes, training rows · finite check · neutral-loader check · verdict.
 - **Verdict.** IMPROVES: the gain's low meets its floor and every guard's low meets its floor. NO-GAIN: guards hold, gain does not. HARMS: a guard fails. NOT-RUN: a metric is missing, void or too noisy.
 - **Each row.** `pmat query` the seam. Write the recipe and its claim first. See the falsifier RED. Feature branch, PR.
-- **Tickets.** Cookbook rows go under #445. `cookbook-cop` mints aprender tickets from its workers' findings, under one epic with lane A's budget. Workers never file issues.
+- **Tickets.** Cookbook rows go under #445. The cop mints aprender tickets from its workers' findings, under one epic with lane A's budget. Workers never file issues.
 
 ---
 
@@ -364,9 +364,9 @@ K̂ is in minutes `[A]`.
 - Lane A K̂ **2,580**. K **2,838**. Andon at **2,270**.
 - Both K̂ **6,090**. K **6,699** (1.1 × K̂). Andon at **5,359** (0.8 × K). All `[A]`.
 - Per row: K = ⌈1.1 · K̂⌉, andon at 0.8 · K. At andon: WIP commit, draft PR, `PARTIAL(andon)`, list what is left.
-- Both lanes run under `cookbook-cop` `[O]`, on the standing agy loop as aprender's BEAT-2X-001 §6 states it: a sandboxed worker in its own worktree, the cop on the first failed test run, the Advisor in plan mode on the second, halt on the third.
+- Both lanes run under the one cop `[O]`, on the standing agy loop as aprender's BEAT-2X-001 §6 states it: a sandboxed worker in its own worktree, the cop on the first failed test run, the Advisor in plan mode on the second, halt on the third.
 - At most 4 workers at once: up to 3 on lane C, up to 2 on lane A. Lane A workers use their own aprender worktrees. Review and merge in each repo stay with that repo's standing lanes.
-- New work pauses when the weekly agy quota is under 15%. Orders go to arbiter-cop only.
+- New work pauses when the weekly agy quota is under 15%. Orders go to the controller only.
 
 ---
 
@@ -441,12 +441,12 @@ next:     <row id>
 
 | # | Question | Default | What the default costs |
 |---|---|---|---|
-| D-1 | Who files the aprender bugs? | **Ruled 2026-12-24: the dedicated cop.** Workers write findings; `cookbook-cop` mints the tickets, as aprender's `CLAUDE.md` lets a cop do | One more cop mints in aprender. It stays under one epic |
+| D-1 | Who files the aprender bugs? | **Ruled 2026-12-24: the dedicated cop.** Workers write findings; the cop mints the tickets, as aprender's `CLAUDE.md` lets a cop do | One more cop mints in aprender. It stays under one epic |
 | D-2 | Which small model is the bench? | The smallest Qwen3.5 with a safetensors source; EV-03 pins it | Results on a small model may not carry to 4B |
 | D-3 | What happens to the 1,829 in-process examples? | They stay as teaching text. Only their header lines change (EV-01). The README says which recipes are proof | Two things called "recipe" in one repo |
 | D-4 | Is T3 in? | No. Held | The highest ceiling is not explored here |
 | D-5 | May a clean build stand in for a release to unblock a recipe? | Yes, as a candidate receipt. Only release receipts count | Two receipt classes to keep apart |
-| D-6 | Who staffs lane A? | **Ruled 2026-12-24: `cookbook-cop`**, with its own workers in aprender worktrees, rows opened by findings only | Its 4 workers are split across two repos |
+| D-6 | Who staffs lane A? | **Ruled 2026-12-24: the same cop**, with its own workers in aprender worktrees, rows opened by findings only | Its 4 workers are split across two repos |
 
 ## Appendix B — first findings from reading (for the cop; none is filed)
 
@@ -481,5 +481,5 @@ G7, G8 (header lines) · G2 (three README totals) · G6 (header promises what th
 One line, for the cop's goal file. It holds no host path, account or secret.
 
 ```
-/goal ROLE cookbook-cop: dedicated cop for COOKBOOK-EV-001 in paiml/apr-cookbook, with fix workers in paiml/aprender. MISSION run docs/specifications/COOKBOOK-EV-001-hf-model-improvement.md: take the first row whose "done when" fails; lane C always, lane A when a finding opens a row. TARGET 24 of 51 techniques covered at W5 and 41 after lane A; wrong header lines 88 to 0; finding to candidate receipt in 48 h, median. WORKERS at most 4 at once, up to 3 on lane C and 2 on lane A, each sandboxed in its own worktree. GUARDRAILS no workaround in the cookbook for a bug in apr; no Python; no publish; no claim changed after a run; thresholds and eval sets change only with a non-author PASS; tickets only under one aprender epic. STOP as §7 says; a third failed test run halts the row with a BLOCKER line to arbiter-cop. REPORT the §8 block per row, and one line a day: covered, proven, blocked, findings open.
+/goal ROLE dedicated cop for COOKBOOK-EV-001 in paiml/apr-cookbook, with fix workers in paiml/aprender. MISSION run docs/specifications/COOKBOOK-EV-001-hf-model-improvement.md: take the first row whose "done when" fails; lane C always, lane A when a finding opens a row. TARGET 24 of 51 techniques covered at W5 and 41 after lane A; wrong header lines 88 to 0; finding to candidate receipt in 48 h, median. WORKERS at most 4 at once, up to 3 on lane C and 2 on lane A, each sandboxed in its own worktree. GUARDRAILS no workaround in the cookbook for a bug in apr; no Python; no publish; no claim changed after a run; thresholds and eval sets change only with a non-author PASS; tickets only under one aprender epic. STOP as §7 says; a third failed test run halts the row with a BLOCKER line to the controller. REPORT the §8 block per row, and one line a day: covered, proven, blocked, findings open.
 ```
