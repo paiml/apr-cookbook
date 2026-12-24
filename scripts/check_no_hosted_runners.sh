@@ -18,10 +18,13 @@
 # workflow has no local runs-on, so its runner is decided in that repo. The FOUR this repo
 # calls, checked by hand on 2026-09-23/24:
 #   ci.yml         paiml/.github sovereign-ci.yml@581d492c   runs_on input default self-hosted clean-room (re-checked 2026-12-07; 0 secrets.* refs)
-#   pr-gate.yml    paiml/.github pr-gate.yml@main            [self-hosted, Linux, X64, clean-room, intel]
-#                  (branch-pinned: it can move under this note -- pin it by sha)
+#   pr-gate.yml    paiml/.github pr-gate.yml@8289382d        (read 2026-12-24)
+#                  authorize, its only job: [self-hosted, gate-light, gate-light-org]
 #   unified-gate-advisory.yml  paiml/.github unified-gate.yml@b6c24635   self-hosted clean-room / gpu
-#   release.yml    paiml/infra clean-room-gate.yml@ba2f56a7   not readable from this repo's token
+#   release.yml    paiml/.github unified-gate.yml@b89bc3c4   (read 2026-12-24; labels are fixed there)
+#                  lint-gate, cpu-gates, gate: self-hosted clean-room. gpu-gates: a self-hosted gpu
+#                  runner, only when repo is aprender, so skipped here. ubuntu-latest appears in
+#                  fork-guard and gate for fork-head pull requests only; release.yml runs on tags.
 # Re-check each when its pin moves.
 #
 # Usage: scripts/check_no_hosted_runners.sh [--self-test]
