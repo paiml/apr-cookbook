@@ -18,8 +18,8 @@
 # workflow has no local runs-on, so its runner is decided in that repo. The FOUR this repo
 # calls, checked by hand on 2026-09-23/24:
 #   ci.yml         paiml/.github sovereign-ci.yml@581d492c   runs_on input default self-hosted clean-room (re-checked 2026-12-07; 0 secrets.* refs)
-#   pr-gate.yml    paiml/.github pr-gate.yml@main            [self-hosted, Linux, X64, clean-room, intel]
-#                  (branch-pinned: it can move under this note -- pin it by sha)
+#   pr-gate.yml    paiml/.github pr-gate.yml@8289382d        (read 2026-12-24)
+#                  authorize, its only job: [self-hosted, gate-light, gate-light-org]
 #   unified-gate-advisory.yml  paiml/.github unified-gate.yml@b6c24635   self-hosted clean-room / gpu
 #   release.yml    paiml/.github unified-gate.yml@b89bc3c4   (read 2026-12-24; labels are fixed there)
 #                  lint-gate, cpu-gates, gate: self-hosted clean-room. gpu-gates: a self-hosted gpu
