@@ -237,7 +237,7 @@ jobs:
   # or every PR blocks on a check nobody produces. It mirrors `gate`.
   ci-status:
     name: CI Status
-    runs-on: [self-hosted, Linux, clean-room]
+    runs-on: [self-hosted, gate-light]
     needs: [gate]
     if: always()
     steps:
